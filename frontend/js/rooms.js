@@ -53,6 +53,7 @@ async function loadRooms() {
       n.parts = o.parts; // 참여자 명단은 모닥불에 들어갈 때 따로 받는다 (결정 #92)
       n.members = o.members;
       n.myBook = o.myBook;
+      n.partsKey = o.partsKey;
     }
     return n;
   });
@@ -199,18 +200,35 @@ async function loadBookRooms(id) {
 
 // 모닥불 머문 시간: 장면에 들어갈 때 서버에 알리고, 나올 때(나가기·시간 종료·방 닫기) 서버가 센 분을 받아 읽은 시간·달력에 반영한다.
 // 서버가 거절하면(끝난 방 등) 서버 문구를 보이고 마을로 돌아간다. 창을 그냥 닫으면 퇴장을 못 알려 그 입장은 시간으로 인정되지 않는다.
-// 모닥불 참여자 명단(결정 #92): 나를 뺀 실제 참여자를 n.parts에 두고, 모닥불 장면에 있으면 다시 그린다
-async function loadCampPeople(n) {
+// 모닥불 참여자 명단(결정 #92): 나를 뺀 실제 참여자를 n.parts에 두고, 모닥불 장면에 있으면 다시 그린다.
+// 들어갈 때와 대화창이 열려 있는 동안(rooms-chat.js의 roomFetch) 받는다. 바뀐 게 없으면 아무것도 다시 그리지 않고,
+// 바뀌면 인원 글자만 고치고 참여자 탭·모달만 다시 그린다(쓰던 대화 입력칸은 건드리지 않는다). quiet: 확인 중 실패는 조용히
+const PEOPLE_BUSY = new Set();
+async function loadCampPeople(n, quiet) {
+  if (PEOPLE_BUSY.has(n.id)) return;
+  PEOPLE_BUSY.add(n.id);
   try {
     const list = await API.get('/rooms/' + n.sid + '/participants');
+    const key = JSON.stringify(list);
+    if (key === n.partsKey && n.parts) return;
+    n.partsKey = key;
     n.parts = list.filter((p) => !p.mine);
     n.myBook = (list.find((p) => p.mine) || {}).bookTitle || ''; // 각자 읽기 방에서 내가 고른 책
     n.members = n.parts.map((p) => p.nickname); // 말풍선은 닉네임으로 그 사람을 찾는다 (campBubble)
     n.people = list.length;
     if (VIEW === 'shared' && CAMP_ID === n.id && G3) G3.setView('shared', n);
-    render(); // 내 이름표 옆 책 (render.js)
+    save();
+    render(); // 내 이름표 옆 책 (render.js), 게시판 카드의 인원
+    if (panelOpen === 'room:' + n.id) {
+      const c = document.getElementById('rcPeople');
+      if (c) c.textContent = n.people;
+      if (panelView.tab === 'members') renderPanel();
+    }
+    renderCampModal(); // 모닥불 장면의 참여자 모달이 열려 있으면 다시 그린다
   } catch (e) {
-    toast(e.message);
+    if (!quiet) toast(e.message);
+  } finally {
+    PEOPLE_BUSY.delete(n.id);
   }
 }
 function serverStayEnter(n) {

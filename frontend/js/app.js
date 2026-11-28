@@ -71,6 +71,7 @@ bindVillageEvents();
 bindRoomEvents();
 bindRoomTimer();
 bindNeighborEvents();
+bindFriendEvents();
 // 채팅 도배 방지 (결정 #61, 서버와 같은 규칙): 3초에 3건까지, 내 직전 글과 같은 글은 30초 안에 다시 못 보낸다.
 // 광장과 공유방은 따로 센다. chatGate는 막을 이유(문구)를 돌려주고, 보낸 뒤에는 chatMark로 남긴다. 막힌 시도는 세지 않는다.
 const CHAT_WINDOW = 3000,

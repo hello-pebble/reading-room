@@ -41,6 +41,7 @@ class PublicIdTest extends ApiTestBase {
     @Test
     void aHouseIsFoundByThePublicIdAndKeepsItsAddressWhenTheNicknameChanges() throws Exception {
         long a = newUser("alice"), b = newUser("bobby");
+        dsl.execute("insert into friendship(user_lo, user_hi, requester, status, requested_at, accepted_at) values (?, ?, ?, 'ACCEPTED', now(), now())", a, b, a); // 친구의 집만 (결정 #107)
         String house = "/neighbors/" + publicId(b);
         mvc.perform(GET(a, house)).andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value(publicId(b))).andExpect(jsonPath("$.nickname").value("bobby"));
         mvc.perform(GET(a, "/neighbors/bobby")).andExpect(status().isNotFound());                  // 닉네임은 주소가 아니다

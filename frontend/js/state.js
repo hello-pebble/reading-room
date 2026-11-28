@@ -127,6 +127,7 @@ try {
 } catch (e) {}
 if (!S) S = defaultState();
 if (!S.recommendations) S.recommendations = {}; // 이웃집별 미확인 추천 한 권. me는 내 집에 도착한 책
+if (API.enabled) S.recommendations = {}; // 서버 연결 모드는 서버에서 다시 받는 값뿐이라 비우고 시작한다(옛 집 칸 키 neighbor-N도 정리, 결정 #107)
 if (!S.roomLog) S.roomLog = [];
 if (!S.sessions) S.sessions = [];
 if (S.session === undefined) S.session = null;

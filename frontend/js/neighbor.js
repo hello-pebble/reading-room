@@ -10,7 +10,9 @@ const NEIGHBORS = [
   ['여울', 33.2, 0.6, 1.7, 1.5, 1.4, '#d8b27a', '#6f8fa8', 2, 73],
 ].map(([name, ...house], i) => ({ id: 'neighbor-' + i, name, house }));
 let visitingNeighbor = null;
-const neighborNow = () => NEIGHBORS.find((n) => n.id === visitingNeighbor);
+let NB_GUEST = null; // 서버 연결 모드에서 방문 중인 친구 {id: 공개 번호, pid, name, occupied, house(지도 집이 없으면 null)} (neighbor-server.js)
+const nbFind = (id) => (NB_GUEST && NB_GUEST.id === id ? NB_GUEST : NEIGHBORS.find((n) => n.id === id));
+const neighborNow = () => nbFind(visitingNeighbor);
 const recommendedBooks = () => [
   ...(S.reading ? [{ key: 'reading', book: S.reading, status: '읽는 중' }] : []),
   ...S.finished.map((b) => ({ key: 'finished:' + b.id, book: b, status: '완독' })),
@@ -25,7 +27,7 @@ function visitNeighbor(id) {
   enterNeighborHouse(id);
 }
 function enterNeighborHouse(id) {
-  const n = NEIGHBORS.find((n) => n.id === id);
+  const n = nbFind(id);
   if (!n || VIEW !== 'village') return;
   closePanel();
   visitingNeighbor = id;
@@ -44,8 +46,8 @@ function leaveNeighbor() {
   L = VIL;
   visitingNeighbor = null;
   Object.assign(sim, {
-    x: n.house[0] + n.house[2] / 2,
-    z: n.house[1] + n.house[3] + 0.8,
+    x: n.house ? n.house[0] + n.house[2] / 2 : VIL.start[0], // 지도에 집이 없는 친구(9번째 이후)는 마을 입구로 나온다
+    z: n.house ? n.house[1] + n.house[3] + 0.8 : VIL.start[1],
     y: 0,
     mode: 'idle',
     after: null,

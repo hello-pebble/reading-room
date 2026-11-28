@@ -179,6 +179,8 @@ function applyUser(u) {
 const afterSignIn = () => {
   HOUSE.at = 0; // 계정이 바뀌면 마을의 집을 다시 정한다 (neighbor-server.js)
   HOUSE.next = null;
+  frReset(); // 다른 계정의 친구 명단이 남지 않게 (friends.js)
+  S.recommendations = {}; // 서버 연결 모드의 추천 표시는 모두 서버에서 다시 받는 값이다 (내 집 me·방문한 집 공개 번호 키)
   refreshNeighborHouses();
   loadIncomingRecommendation();
   startIncomingWatch();

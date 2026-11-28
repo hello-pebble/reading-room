@@ -34,8 +34,8 @@
         "npm run verify 통과"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "friends.js, 창문·게시판 [친구], 노란 별, 친구 추가(번호·최근 만난 사람). scenarios 친구 창 4개"
     },
     {
       "id": "US-003",
@@ -51,8 +51,8 @@
         "npm run verify 통과, cd backend && ./gradlew test 통과, npm run e2e(친구 창 겹침 점검 포함)"
       ],
       "priority": 3,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "NeighborService 친구 확인(방문 isFriend, 추천 lockFriend FOR SHARE), 화면 친구 앞 8명·visitFriend·markHouseGone. NeighborTest 15개(삭제/추천·요청/추천 동시 포함). 실제 서버 두 브라우저 흐름 확인. 구현 중 발견: 상대가 다른 기기에서 수락해도 예전 명단을 써서 집이 비어 있었다 → 마을에 들어갈 때마다 목록을 새로 받는다(테스트 추가)"
     },
     {
       "id": "US-004",
@@ -65,8 +65,8 @@
         "npm run verify 통과, cd backend && ./gradlew test 통과"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "RecoveryCodeTest 친구 유지, BackupTest 친구 관계 미포함·미변경, 문서 갱신"
     }
   ]
 }

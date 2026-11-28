@@ -33,6 +33,8 @@
 | 마을·모닥불 이름표와 말풍선 | `common.css` | `.vlab`, `.vbub` |
 | 이웃집 방문·추천 조건·확인 | `neighbor.js` | `NEIGHBORS`, `neighborShelfPanel`, `putRecommendation`, `neighborAction` |
 | 추천 책 카드·선택 목록 | `neighbor.css` | `.neighbor-choice`, `.neighbor-gift` |
+| 친구 창(목록·받은/보낸 요청·친구 추가·삭제 확인)과 [친구] 버튼·노란 별 | `friends.js` | `friendsPanel`, `frListHtml`, `frAddHtml`, `frRecent`(최근 만난 사람), `loadFriends`, `friendAction`, `friendsButtonHtml` (결정 #107) |
+| 친구 창 줄·색 점·더보기 | `neighbor.css` | `.frrow`, `.frdot`, `.frmore` |
 | 모닥불 장면 말풍선 간격(이름표 위) | `scene.js` | `frame` 안 `vilBub` 줄의 `place(b.el,…)` (내 캐릭터 -22, 참여자 -25) |
 | 내 방의 화면 위치(가운데 맞춤) | `scene.js` | `fit`의 `T.set(X/2,2.1,Y/2)` |
 | 방·가구·유령의 3D 모양 | `scene.js` | `buildRoom`, `build`, `buildVillage`, `buildCamp` |
@@ -44,7 +46,7 @@
 | 마을 광장 대화의 서버 연결(글 받기·보내기) | `plaza.js` | `plazaStart`, `plazaMerge`, `serverPlazaSend` |
 | 마을 게시판·공유방 개설/입장/동의/나가기/닫기의 서버 연결 | `rooms.js` | `loadRooms`, `roomFromServer`, `serverCreateRoom`, `serverJoin`, `serverRoomAct`(동의·나가기·닫기·알림·가져오기), `loadBookRooms`, `serverStayEnter`·`serverStayLeave`(모닥불 머문 시간) |
 | 공유방 대화·읽음의 서버 연결(글 받기·보내기·읽음) | `rooms-chat.js` | `roomFetch`, `roomMerge`, `serverRoomSend`, `serverMarkRead` |
-| 이웃집(집 주인 정하기·방문·책 꽂기·받은 추천 확인)의 서버 연결 | `neighbor-server.js` | `refreshNeighborHouses`, `applyNeighborHouses`, `serverVisitNeighbor`, `serverPutRecommendation` |
+| 이웃집(친구로 집 주인 정하기·방문·책 꽂기·받은 추천 확인)의 서버 연결 | `neighbor-server.js` | `refreshNeighborHouses`(친구 앞 8명), `applyNeighborHouses`, `serverVisitNeighbor`(지도 집), `visitFriend`(공개 번호로 방문, 지도 집·친구 창 공통), `markHouseGone`, `serverPutRecommendation` (결정 #107) |
 | 저장 | `state.js` | `save`, `defaultState` |
 | 공통 창(모달) 열고 닫기·버튼 연결 | `panel.js` | `renderPanel`, `onPanelClick` |
 | 시작 순서·알림·채팅 도배 방지 | `app.js` | `bind*` 호출, `fireDue`, `chatGate` |
@@ -56,7 +58,7 @@ CSS는 `common.css` → `room.css` → `village.css` → `shared-room.css` → `
 ## 수정할 때 유지할 것
 
 - 화면의 `id`, `data-act`는 기능 연결에 사용한다. 문구만 바꿀 때는 그대로 둔다.
-- 스크립트는 `api.js` → `room.js` → `room-search.js` → `room-panels.js` → `room-actions.js` → `room-timer.js` → `village.js` → `shared-room.js` → `shared-chat.js` → `shared-chat-actions.js` → `shared-create.js` → `shared-actions.js` → `neighbor.js` → `scene.js` → `base.js` → `state.js` → `stage.js` → `render.js` → `panel.js` → `account.js` → `app.js` 순서로 읽는다(`index.html`의 순서). 큰 파일을 줄 단위로 구역별로 나눈 것이라 한 파일처럼 같은 전역 범위를 쓰고, 새 파일을 만들면 `index.html`에 같은 자리에 태그를 더한다. 앞의 파일들은 기능을 정의하고, `state.js`가 상태를 불러오고, 마지막 `app.js`가 각 `bind*` 함수를 한 번씩 호출해 이벤트와 타이머를 시작한다. 빌드 도구나 서버 없이 열 수 있도록 기존 일반 스크립트 방식을 유지한다.
+- 스크립트는 `api.js` → `room.js` → `room-search.js` → `room-panels.js` → `room-actions.js` → `room-timer.js` → `village.js` → `shared-room.js` → `shared-chat.js` → `shared-chat-actions.js` → `shared-create.js` → `shared-actions.js` → `neighbor.js` → `friends.js` → `scene.js` → `base.js` → `state.js` → `stage.js` → `render.js` → `panel.js` → `account.js` → `app.js` 순서로 읽는다(`index.html`의 순서). 큰 파일을 줄 단위로 구역별로 나눈 것이라 한 파일처럼 같은 전역 범위를 쓰고, 새 파일을 만들면 `index.html`에 같은 자리에 태그를 더한다. 앞의 파일들은 기능을 정의하고, `state.js`가 상태를 불러오고, 마지막 `app.js`가 각 `bind*` 함수를 한 번씩 호출해 이벤트와 타이머를 시작한다. 빌드 도구나 서버 없이 열 수 있도록 기존 일반 스크립트 방식을 유지한다.
 - 현재 프론트 저장소는 `localStorage`의 `myroom-proto-v1`이다. 서버 연결은 주소 끝 `?api=http://localhost:8080`으로 켜는 "서버 연결 모드"이고(1단계: 개발용 로그인·닉네임·내 정보, 결정 #71 / 4단계: 책·메모·완독/포기 #72, 스탠드 타이머 #73, 달력·월 목표 #75, 광장 대화 #76, 공유방 5‑1 #77·5‑2 #78·5‑3 #79·5‑4 #80, 이웃집 #81), 나머지 기능은 아직 `localStorage`로 동작한다. 서버 확인 방법은 `backend/README.md`의 "화면과 함께 실행"을 본다.
 - 코드 모양은 한 줄이 120자를 넘지 않게 Prettier로 정리해 둔 상태다. 고친 뒤 모양이 흐트러졌으면 저장소 루트에서 `npx prettier@3 --single-quote --print-width 120 --write "frontend/js/*.js" "frontend/css/*.css"`로 다시 정리한다(저장소에 설치하지 않고 그때그때 내려받아 쓴다). 긴 문자열·HTML 조각은 그대로 길 수 있다.
 - 창 맨 아래에 붙는 버튼 줄(`.foot`)은 **창의 마지막 요소로 한 번만** 쓴다. 카드(`.card`) 안에는 넣지 않고(들어가 있어도 `.card .foot`은 일반 버튼 줄로 보이게 해 두었다), 그 뒤에 다른 내용을 잇지 않는다. 카드 안 버튼은 `<button style="width:100%">`처럼 일반 버튼으로 둔다. 새 창을 만들면 `npm run verify`(구조 검사)와 `npm run e2e`(창 모양 점검)가 이 규칙과 겹침·넘침을 본다.

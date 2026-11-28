@@ -72,6 +72,18 @@ class RecoveryCodeTest extends ApiTestBase {
     }
 
     @Test
+    void friendsComeBackWithTheRecoveredAccount() throws Exception {
+        JsonNode old = guest(OLD_KEY);
+        long me = old.get("user").get("id").asLong(), friend = newUser("bobby");
+        dsl.execute("insert into friendship(user_lo, user_hi, requester, status, requested_at, accepted_at) values (?, ?, ?, 'ACCEPTED', now(), now())",
+                Math.min(me, friend), Math.max(me, friend), friend);
+        String code = issued(old.get("token").asText());
+        String token = body(redeem(code, NEW_KEY, "10.9.0.1").andExpect(status().isOk()).andReturn()).get("token").asText();
+        mvc.perform(get("/friends").header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.friends[0].publicId").value(publicId(friend))).andExpect(jsonPath("$.friends.length()").value(1)); // 결정 #107: 서버의 관계라 그대로 돌아온다
+    }
+
+    @Test
     void aNewCodeReplacesTheOldOne() throws Exception {
         String token = guest(OLD_KEY).get("token").asText();
         String first = issued(token), second = issued(token);

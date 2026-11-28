@@ -37,7 +37,7 @@
 | 내 방의 화면 위치(가운데 맞춤) | `scene.js` | `fit`의 `T.set(X/2,2.1,Y/2)` |
 | 방·가구·유령의 3D 모양 | `scene.js` | `buildRoom`, `build`, `buildVillage`, `buildCamp` |
 | 서버 호출(주소 `?api=`, Bearer 토큰, 오류 처리) | `api.js` | `API.request`, `API.get·post·put·patch·del` |
-| 게스트 시작·닉네임 창과 시작 순서 | `account.js` | `guestStart`, `deviceKey`, `nicknamePanel`, `accountPanel`(내 계정: 복구 코드 만들기·보관, 기존 계정 찾기, 결정 #104), `bootAccount` (개발용: `loginPanel`, `doLogin`) |
+| 게스트 시작·닉네임 창과 시작 순서 | `account.js` | `guestStart`, `deviceKey`, `nicknamePanel`, `accountPanel`(내 계정: 두 갈래 `accountMenu` → 코드 보관 `accountSave` / 기존 계정 로그인 `accountLogin`, 결정 #104), `bootAccount` (개발용: `loginPanel`, `doLogin`) |
 | 책·메모·완독/포기의 서버 연결(불러오기, 쪽수 저장, 메모, 완독) | `books.js` | `loadBooks`, `serverAddBook`, `queueBookSave`, `serverEndBook` |
 | 스탠드 켜기·끄기·계속·확인·직접 기록의 서버 연결, 오늘 읽은 시간 | `sessions.js` | `loadSession`, `serverStop`, `serverConfirm`, `serverManual` |
 | 달력·월 목표의 서버 연결 | `calendar.js` | `calDataServer`, `calLoad`, `serverSetGoal` |

@@ -2254,6 +2254,7 @@ test('게스트 시작 실패: 서버에 닿지 않으면 닫을 수 없는 안�
 });
 
 // ---- 내 계정 복구 코드 (결정 #104): 코드를 보관해 두면 기기를 잃어도 기존 계정으로 다시 들어온다 ----
+// 창은 두 갈래(보관하기 / 기존 계정으로 로그인하기)로 시작하고 고른 화면 하나만 보인다
 const guestDevice = async (srv, nick) => {
   const a = load({ api: srv });
   await settle();
@@ -2263,65 +2264,90 @@ const guestDevice = async (srv, nick) => {
   await settle();
   return a;
 };
+const shownCode = (a) => [...a.doc.querySelectorAll('#rcode span')].map((s) => s.textContent).join('');
 const issueRecovery = async (a) => {
   a.click('#accountBtn');
+  a.click('#panel [data-act=acctSave]');
   a.click('#panel [data-act=recIssue]');
   await settle();
-  return [...a.doc.querySelectorAll('#rcode span')].map((s) => s.textContent).join('');
+  return shownCode(a);
 };
-const findAccount = async (b, code) => {
+// confirm: 지금 계정이 있는 기기라 [계정 바꾸기] 확인을 거친다
+const findAccount = async (b, code, confirm) => {
   val(b, 'xin', code);
   b.click('#panel [data-act=findAccount]');
+  if (confirm) {
+    assert.match(text(b, 'panel'), /지금 계정의 기록과 합쳐지지 않아요/);
+    b.click('#panel [data-act=findAccountGo]');
+  }
   await settle();
   await settle();
 };
 
-test('내 계정: 복구 코드를 만들면 4자리씩 끊어 보이고, 보관했어요를 누르면 원문은 화면·저장소에서 사라지고 만든 날만 남는다', async () => {
+test('내 계정: 처음에는 두 갈래만 보이고, 고른 화면 하나만 보인다', async () => {
   const srv = fakeServer();
   const a = await guestDevice(srv, '나무');
-  assert.equal(a.doc.getElementById('accountBtn').hidden, false);
   assert.equal(a.doc.getElementById('accountBtn').textContent, '내 계정');
   a.click('#accountBtn');
   assert.equal(a.ev('panelOpen'), 'account');
-  assert.match(text(a, 'panel'), /휴대폰을 바꾸거나 브라우저 기록이 지워져도/);
+  const choices = [...a.doc.querySelectorAll('#panel .acct-choice b')].map((b) => b.textContent);
+  assert.deepEqual(choices, ['계정 복구 코드 보관하기', '기존 계정으로 로그인하기']);
+  assert.match(text(a, 'panel'), /기기를 바꿔도 지금 계정으로 돌아올 수 있어요/);
+  assert.match(text(a, 'panel'), /보관해 둔 복구 코드가 있을 때 선택해요/);
+  assert.equal(a.doc.getElementById('xin'), null, '처음 화면에는 입력칸이 없어요');
+  assert.equal(a.doc.querySelector('#panel [data-act=findAccount]'), null);
   assert.equal(a.doc.querySelector('#panel [data-act=transferIssue]'), null, '이전 코드 만들기는 화면에 없어요');
-  a.click('#panel [data-act=recIssue]');
-  await settle();
-  assert.equal(calls(srv, 'POST', /^\/me\/recovery-code$/).length, 1);
-  const groups = [...a.doc.querySelectorAll('#rcode span')].map((s) => s.textContent);
-  assert.equal(groups.length, 7);
-  assert.match(groups.join(''), /^[A-HJ-NP-Z2-9]{26}$/);
-  assert.match(text(a, 'panel'), /나만 볼 수 있는 곳에 보관해 주세요/);
-  const code = groups.join('');
-  assert.ok(!a.w.localStorage.getItem('myroom-proto-v1').includes(code), '원문은 저장하지 않아요');
-  a.click('#panel [data-act=recDone]');
-  assert.equal(a.doc.getElementById('rcode'), null);
-  assert.ok(!a.doc.body.innerHTML.includes(code));
-  assert.match(text(a, 'panel'), /복구 코드 사용 중 · \d{4}\.\d{2}\.\d{2} 만듦/);
-  assert.ok(a.state().user.recoveryCodeAt);
+  a.click('#panel [data-act=acctLogin]');
+  assert.ok(a.doc.getElementById('xin'));
+  assert.equal(a.doc.querySelector('#panel [data-act=recIssue]'), null, '로그인 화면에는 코드 보관이 없어요');
+  assert.doesNotMatch(text(a, 'panel'), /합쳐지지/, '합쳐지지 않는다는 안내는 바꾸기 직전에만');
+  a.click('#panel [data-act=acctMenu]');
+  assert.equal(a.doc.querySelectorAll('#panel .acct-choice').length, 2);
   fin(a);
 });
 
-test('내 계정: 새 코드 만들기는 한 번 더 묻고, 취소하면 그대로, 만들면 이전 코드는 못 쓴다', async () => {
+test('코드 보관: 만들면 4자리씩 보이고, 보관했어요를 누르면 창이 닫히고 다음부터는 보관 완료와 날짜만 보인다', async () => {
+  const srv = fakeServer();
+  const a = await guestDevice(srv, '나무');
+  const code = await issueRecovery(a);
+  assert.equal(calls(srv, 'POST', /^\/me\/recovery-code$/).length, 1);
+  assert.equal(a.doc.querySelectorAll('#rcode span').length, 7);
+  assert.match(code, /^[A-HJ-NP-Z2-9]{26}$/);
+  assert.match(text(a, 'panel'), /나만 볼 수 있는 곳에 보관해 주세요/);
+  assert.ok(a.doc.querySelector('#panel [data-act=recCopy]') && a.doc.querySelector('#panel [data-act=recSave]'));
+  assert.ok(!a.w.localStorage.getItem('myroom-proto-v1').includes(code), '원문은 저장하지 않아요');
+  a.click('#panel [data-act=recDone]');
+  assert.equal(a.ev('panelOpen'), null, '보관했어요를 누르면 닫혀요');
+  assert.ok(!a.doc.body.innerHTML.includes(code));
+  a.click('#accountBtn');
+  assert.match(text(a, 'panel'), /복구 코드 보관 완료 · \d{4}\.\d{2}\.\d{2}/);
+  a.click('#panel [data-act=acctSave]');
+  assert.match(text(a, 'panel'), /복구 코드 보관 완료/);
+  assert.equal(a.doc.getElementById('rcode'), null, '긴 코드는 다시 보이지 않아요');
+  fin(a);
+});
+
+test('코드 보관: 새 코드 만들기는 한 번 더 묻고, 취소하면 그대로, 만들면 이전 코드는 못 쓴다', async () => {
   const srv = fakeServer();
   const a = await guestDevice(srv, '나무');
   const first = await issueRecovery(a);
   a.click('#panel [data-act=recDone]');
+  a.click('#accountBtn');
+  a.click('#panel [data-act=acctSave]');
   a.click('#panel [data-act=recAsk]');
   assert.match(text(a, 'panel'), /새 코드를 만들면 지금 코드는 바로 못 써요/);
   a.click('#panel [data-act=recCancel]');
-  assert.match(text(a, 'panel'), /복구 코드 사용 중/);
+  assert.match(text(a, 'panel'), /복구 코드 보관 완료/);
   assert.equal(calls(srv, 'POST', /^\/me\/recovery-code$/).length, 1);
   a.click('#panel [data-act=recAsk]');
   a.click('#panel [data-act=recIssue]');
   await settle();
-  const second = [...a.doc.querySelectorAll('#rcode span')].map((s) => s.textContent).join('');
-  assert.notEqual(second, first);
+  assert.notEqual(shownCode(a), first);
   assert.equal(srv.recovery[first], undefined);
   fin(a);
 });
 
-test('내 계정: 파일로 저장하면 이름에 코드가 없는 텍스트 파일에 주소·닉네임·코드가 담긴다', async () => {
+test('코드 보관: 파일로 저장하면 이름에 코드가 없는 텍스트 파일에 주소·닉네임·코드가 담긴다', async () => {
   const srv = fakeServer();
   const a = await guestDevice(srv, '나무');
   const code = await issueRecovery(a);
@@ -2342,7 +2368,7 @@ test('내 계정: 파일로 저장하면 이름에 코드가 없는 텍스트 �
   fin(a);
 });
 
-test('기존 계정 찾기: 새 기기에서 복구 코드를 붙여 넣으면 그 계정으로 바뀌고 책이 불러와진다', async () => {
+test('기존 계정으로 로그인: 새 기기(닉네임 정하기 전)는 묻지 않고 바로 그 계정으로 바뀌고 책이 불러와진다', async () => {
   const srv = fakeServer();
   const a = await guestDevice(srv, '나무');
   const keyA = a.w.localStorage.getItem(DEVICE);
@@ -2356,9 +2382,9 @@ test('기존 계정 찾기: 새 기기에서 복구 코드를 붙여 넣으면 �
   assert.match(text(b, 'panel'), /전에 쓰던 계정이 있나요/);
   b.click('#panel [data-act=openFind]');
   assert.equal(b.ev('panelOpen'), 'account');
-  assert.equal(b.doc.querySelector('#panel [data-act=recIssue]'), null, '닉네임을 정하기 전에는 찾기만 보여요');
+  assert.ok(b.doc.getElementById('xin'), '바로 입력 화면이에요');
   const typed = ' ' + code.match(/.{1,4}/g).join('-').toLowerCase() + ' ';
-  await findAccount(b, typed);
+  await findAccount(b, typed, false);
   assert.deepEqual(calls(srv, 'POST', /^\/auth\/recovery$/).at(-1).body, { code: typed, deviceKey: b.w.localStorage.getItem(DEVICE) });
   assert.equal(b.state().user.publicId, a.state().user.publicId, '같은 계정이에요');
   assert.equal(b.state().reading.title, '데미안', '그 계정의 책이 불러와져요');
@@ -2369,36 +2395,43 @@ test('기존 계정 찾기: 새 기기에서 복구 코드를 붙여 넣으면 �
   fin(b);
 });
 
-test('기존 계정 찾기: 비었거나 틀린 코드면 문구가 나오고 입력과 지금 계정은 그대로다. 코드는 여러 번 쓸 수 있다', async () => {
+test('기존 계정으로 로그인: 지금 계정이 있으면 바꾸기 직전에 묻고, 취소·틀린 코드면 지금 계정과 입력이 그대로다. 코드는 여러 번 쓸 수 있다', async () => {
   const srv = fakeServer();
   const a = await guestDevice(srv, '나무');
   const code = await issueRecovery(a);
   const b = await guestDevice(srv, '바람');
   const mine = b.state().user.publicId;
   b.click('#accountBtn');
-  assert.match(text(b, 'panel'), /두 계정의 기록은 합쳐지지 않아요/);
+  b.click('#panel [data-act=acctLogin]');
   b.click('#panel [data-act=findAccount]'); // 비어 있다
   assert.match(text(b, 'acctErr'), /코드를 입력해 주세요/);
-  await findAccount(b, 'A'.repeat(26)); // 없는 코드
+  val(b, 'xin', code);
+  b.click('#panel [data-act=findAccount]');
+  assert.match(text(b, 'panel'), /다른 계정으로 바꿀까요/);
+  assert.match(text(b, 'panel'), /복구 코드가 없어서 바꾸면 다시 돌아올 수 없어요/);
+  assert.equal(calls(srv, 'POST', /^\/auth\/recovery$/).length, 0, '묻기 전에는 보내지 않아요');
+  b.click('#panel [data-act=findCancel]');
+  assert.equal(b.doc.getElementById('xin').value, code, '취소하면 입력이 남아요');
+  await findAccount(b, 'A'.repeat(26), true); // 없는 코드
   assert.match(text(b, 'acctErr'), /코드를 확인해 주세요/);
   assert.equal(b.doc.getElementById('xin').value, 'A'.repeat(26), '입력은 남아요');
-  await findAccount(b, 'ABCD'); // 모양이 틀림
+  await findAccount(b, 'ABCD', true); // 모양이 틀림
   assert.match(text(b, 'acctErr'), /복구 코드는 영문·숫자 26자리예요/);
   assert.equal(b.state().user.publicId, mine, '실패하면 지금 계정 그대로예요');
-  await findAccount(b, code);
+  await findAccount(b, code, true);
   assert.equal(b.state().user.publicId, a.state().user.publicId);
   const c = load({ api: srv });
   await settle();
   await settle();
   c.click('#panel [data-act=openFind]');
-  await findAccount(c, code); // 같은 코드를 다시
+  await findAccount(c, code, false); // 같은 코드를 다시
   assert.equal(c.state().user.publicId, a.state().user.publicId);
   fin(a);
   fin(b);
   fin(c);
 });
 
-test('기존 계정 찾기: 처음 닉네임을 정하는 중이면 닫을 수 없고, [닉네임 정하기로]로 돌아올 수 있다', async () => {
+test('기존 계정으로 로그인: 처음 닉네임을 정하는 중이면 닫을 수 없고, [닉네임 정하기로]로 돌아올 수 있다', async () => {
   const srv = fakeServer();
   const b = load({ api: srv });
   await settle();
@@ -2423,10 +2456,12 @@ test('계정 창의 모양: 버튼 줄(.foot)은 마지막에 하나뿐이고 �
   const states = {
     '닉네임 바꾸기': "ACCT.locked = false; ACCT.nick = '나무'; openAccount('nickname')",
     '처음 닉네임(잠김)': "ACCT.locked = true; ACCT.nick = ''; openAccount('nickname')",
-    '내 계정': "ACCT.locked = false; ACCT.rec = null; openAccount('account')",
-    '내 계정(코드 막 만듦)': "ACCT.locked = false; ACCT.rec = { code: 'FERYU6BXKQ2MZP7WT3HJ8NVC4D', createdAt: '2026-11-28T03:00:00Z' }; openAccount('account', '코드를 확인해 주세요')",
-    '내 계정(새 코드 물음)': "ACCT.locked = false; ACCT.rec = null; ACCT.recAsk = true; S.user.recoveryCodeAt = '2026-11-28T03:00:00Z'; openAccount('account')",
-    '기존 계정 찾기(잠김)': "ACCT.locked = true; ACCT.rec = null; openAccount('account')",
+    '내 계정': "ACCT.locked = false; ACCT.view = null; openAccount('account')",
+    '코드 보관(막 만듦)': "ACCT.locked = false; ACCT.view = 'save'; ACCT.rec = { code: 'FERYU6BXKQ2MZP7WT3HJ8NVC4D', createdAt: '2026-11-28T03:00:00Z' }; openAccount('account', '코드를 확인해 주세요')",
+    '코드 보관(새 코드 물음)': "ACCT.locked = false; ACCT.view = 'save'; ACCT.rec = null; ACCT.recAsk = true; S.user.recoveryCodeAt = '2026-11-28T03:00:00Z'; openAccount('account')",
+    '기존 계정 로그인': "ACCT.locked = false; ACCT.view = 'login'; ACCT.confirm = false; openAccount('account', '코드를 확인해 주세요')",
+    '계정 바꾸기 확인': "ACCT.locked = false; ACCT.view = 'login'; ACCT.confirm = true; openAccount('account')",
+    '기존 계정 로그인(잠김)': "ACCT.locked = true; ACCT.view = 'login'; ACCT.confirm = false; ACCT.rec = null; openAccount('account')",
     '개발용 로그인': "ACCT.locked = false; openAccount('login', '로그인이 만료됐어요')",
     '시작 실패': "ACCT.locked = false; openAccount('guestFail', '서버에 연결할 수 없어요')",
   };

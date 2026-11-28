@@ -407,6 +407,35 @@ aside.panel::-webkit-scrollbar-button {
   background: #fff;
   margin: 8px 0;
 }
+/* 내 계정의 두 갈래: 누르는 카드 하나에 할 일 하나 (결정 #104) */
+.acct-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  margin: 8px 0;
+  background: #fff;
+  border-radius: 12px;
+}
+.acct-choice b {
+  display: block;
+  font-size: 16px;
+}
+.acct-choice span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.acct-choice:hover,
+.acct-choice:focus-visible {
+  border-color: var(--accent);
+}
+.rec-done {
+  margin: 4px 0 2px;
+  font-weight: 600;
+  color: var(--accent);
+}
 /* 계정 복구 코드 (결정 #104): 도서관 대출 카드처럼 보인다. 이 창에서 눈에 띄는 것은 이 카드 하나뿐이다 */
 .rec-card {
   position: relative;

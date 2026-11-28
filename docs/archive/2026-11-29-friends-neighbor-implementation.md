@@ -14,7 +14,7 @@
 | `/me/recommendation`, `/me/recommendation/confirm` | 집 주인 본인 경로 | **바꾸지 않는다** → 친구를 지워도 이미 받은 추천은 그대로 보이고 확인된다 |
 | `common/IpWindowLimit` | 문자열 키별 창 안 횟수 세기(메모리, `synchronized`) | 키를 IP 대신 **요청자 공개 번호**로 써서 요청 생성 제한(분당 5·하루 30)에 그대로 쓴다. 공개 번호는 사람마다 무작위라 테스트마다 DB를 비워도 이전 테스트의 숫자가 섞이지 않는다 |
 | `common/ChatRate` | 채팅 전용 규칙 | 쓰지 않는다(모양이 다르다) |
-| `user/UserRepository.lock` | `select … for update` | 요청 보내기에서 **요청자 행을 잠가** 보낸 대기 요청 50개 한도를 동시 요청에도 지킨다 |
+| `user/UserRepository.lock` | `select … for update` | **쓰지 않는다**(8절: 외래 키 `KEY SHARE`와 교착). 대신 `PlazaRepository`·`RoomMessageRepository`의 권고 잠금 방식을 쓴다 |
 | `V20__recovery_code.sql`가 최신 | — | 새 마이그레이션 **`V21__friendship.sql`** |
 | `frontend/js/neighbor-server.js` | `pickNeighborHouses`가 `GET /plaza/messages` 글쓴이를 무작위로 8집에 넣는다. `serverVisitNeighbor(id)`는 슬롯 id로 찾는다. 추천 캐시 `S.recommendations[슬롯id]` | 명단을 `GET /friends`에서 받는다. 방문은 **공개 번호로** 하는 `serverVisitHouse(pid)` 하나로 모은다. 서버 연결 모드의 캐시 키는 공개 번호 |
 | `frontend/js/neighbor.js` | `enterNeighborHouse(id)`가 `NEIGHBORS`에서 찾고, `leaveNeighbor`가 그 집 앞에 선다 | 방문 대상 객체(`NB_GUEST`)를 따로 둬 9번째 친구처럼 지도에 집이 없는 사람도 들어간다. 집이 없으면 마을 시작점으로 나온다 |
@@ -65,7 +65,7 @@ CREATE INDEX friendship_hi ON friendship(user_hi);   -- (user_lo, …)는 유일
 
 ### 동시성
 
-- **요청 보내기**: ① 요청자 `app_user` 행 `FOR UPDATE`(`UserRepository.lock`) → 내 보낸 대기 수 세기가 내 다른 요청과 겹치지 않는다. ② 쌍 행을 `SELECT … FOR UPDATE`. 없으면 `INSERT … ON CONFLICT (user_lo,user_hi) DO NOTHING RETURNING`; 넣지 못했으면(상대가 동시에 넣었다) 다시 `FOR UPDATE`로 읽는다. 교차 요청(A→B와 B→A 동시)은 하나만 `PENDING`이 되고 다른 쪽은 409 `REQUEST_RECEIVED`(자동 수락 없음).
+- **요청 보내기**: ① 요청자 권고 잠금 `pg_advisory_xact_lock(9_000_000_000 + 요청자 id)`(8절 검토 반영: `app_user FOR UPDATE`는 외래 키 `KEY SHARE`와 교착) → 내 보낸 대기 수 세기가 내 다른 요청과 겹치지 않는다. ② 쌍 행을 `SELECT … FOR UPDATE`. 없으면 `INSERT … ON CONFLICT (user_lo,user_hi) DO NOTHING RETURNING`; 넣지 못했으면(상대가 동시에 넣었다) 다시 `FOR UPDATE`로 읽는다. 교차 요청(A→B와 B→A 동시)은 하나만 `PENDING`이 되고 다른 쪽은 409 `REQUEST_RECEIVED`(자동 수락 없음).
 - **수락·거절·취소·삭제**: 쌍 행 `FOR UPDATE` 뒤 상태·당사자를 다시 확인하고 바꾼다. 수락과 취소가 겹치면 먼저 잠근 쪽만 성공하고 다른 쪽은 404.
 - **삭제 ↔ 추천**: 추천은 `select 1 from friendship where user_lo=? and user_hi=? and status='ACCEPTED' for share`. 삭제(`UPDATE`)가 먼저 커밋되면 추천은 바뀐 행을 다시 보고 0행 → 403. 추천이 먼저면 삭제가 기다렸다가 진행하고, 들어간 추천은 남는다.
 - 요청 횟수 제한은 메모리(`IpWindowLimit`, 공개 번호 키)라 서버를 다시 켜면 비워진다(다른 제한과 같다). 검증(번호·관계·대기·한도)을 통과해 실제로 요청을 만들려던 때만 센다. 한도에 막힌 시도는 다시 세지 않는다.

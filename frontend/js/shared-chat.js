@@ -404,7 +404,7 @@ function roomPanel(id) {
         : '『' + esc(roomBook(n)) + '』 · ';
   return (
     head(camp ? '대화' : t, true) +
-    `<div class="rsub">${bk}참여 ${n.people}/${n.max}명 · ${state}</div>` +
+    `<div class="rsub">${bk}참여 <span id="rcPeople">${n.people}</span>/${n.max}명 · ${state}</div>` +
     (camp ? '' : tabs) +
     body
   );

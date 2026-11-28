@@ -3,7 +3,9 @@
 // 글을 보내면 서버가 만든 글을 받은 뒤에 보이고, 글자 수·도배·같은 글·쪽수 규칙은 서버가 정해 거절 문구를 그대로 보인다.
 // 대화창을 보고 있으면 읽음을 서버에 알려 새 글 별(✦)을 끈다. 종료된 방도 보관 기간 안에는 읽을 수 있다(보내기 칸은 없다).
 let ROOM_POLL = 3000; // 새 글을 묻는 간격(ms)
-const RC = { timer: null, busy: false, sending: false };
+const RC = { timer: null, busy: false, sending: false, tick: 0 };
+// 참여 인원·명단은 새 글 확인 3번에 1번(약 9초) 같이 묻는다. ponytail: 확인 주기를 따로 두지 않았다, 더 빨라야 하면 이 값을 줄인다
+const PEOPLE_EVERY = 3;
 
 // 서버의 글 → 화면의 글(shared-chat.js의 모양). 내 글은 who가 '나', 나간 사람의 글은 left
 const roomMsgFromServer = (m) => ({
@@ -49,6 +51,7 @@ async function roomFetch() {
       await API.get('/rooms/' + n.sid + '/messages' + (n.msgLoaded && n.msgLast ? '?after=' + n.msgLast : '')),
     );
     if (n.unread && viewingChat(n)) serverMarkRead(n); // 열어 보면 읽음
+    if (n.kind === 'OPEN' && ++RC.tick % PEOPLE_EVERY === 0) await loadCampPeople(n, true); // 누가 들어오거나 나갔으면 인원·명단을 맞춘다 (rooms.js)
   } catch (e) {
     if (e.status === 403 || e.status === 404)
       roomsRefresh(); // 참여가 바뀌었거나 방이 사라졌다
@@ -80,6 +83,7 @@ function roomChatOpened(n) {
   if (!API.enabled || !n.srv || !n.agreed) return;
   roomChatStart();
   if (!n.msgLoaded) roomFetch();
+  if (!n.parts) loadCampPeople(n, true); // 게시판에서 바로 연 방도 참여자 탭에 실제 명단이 보이게 (모닥불 장면은 enterCamp가 이미 받는 중)
 }
 
 // 글 보내기 (shared-chat.js의 rcSend가 부른다)

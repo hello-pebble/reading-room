@@ -1912,7 +1912,7 @@ test('서버 모닥불 참여자: 들어가면 실제 참여자 명단을 받아
     r.parts[0].bookTitle = '싯다르타';
   });
   await openChat(a, newsOf(a)[0]);
-  assert.equal(calls(srv, 'GET', /\/participants$/).length, 1);
+  assert.ok(calls(srv, 'GET', /\/participants$/).length >= 1, '들어가면 명단을 받는다 (그 뒤로는 대화 확인 3번에 1번)');
   assert.equal(a.ev('S.news[0].parts.map((p) => p.nickname).join()'), '밥', '체험판 이웃이 아니라 실제 참여자 (나와 나간 사람은 빠진다)');
   assert.equal(a.ev("rcBookTag(S.news[0], '밥')"), ' 『싯다르타』');
   assert.equal(a.ev("rcBookTag(S.news[0], '모르는')"), '', '서버 연결 모드는 지어낸 책을 붙이지 않는다');
@@ -1923,6 +1923,34 @@ test('서버 모닥불 참여자: 들어가면 실제 참여자 명단을 받아
   a.ev('loadRooms()');
   await settle();
   assert.equal(a.ev('S.news[0].parts.length'), 1, '방 목록을 새로 받아도 참여자 명단은 남는다');
+  fin(a);
+});
+
+test('서버 모닥불 참여 인원: 대화창을 보는 동안 누가 들어오거나 나가면 인원과 참여자 목록이 저절로 바뀌고, 쓰던 입력칸은 그대로다', async () => {
+  const { srv, a } = await chatApp((s) => chatRoom(s));
+  await openChat(a, newsOf(a)[0]);
+  assert.equal(a.ev('S.news[0].people'), 2);
+  const ta = a.ev(`document.getElementById('rc').value = '쓰는 중'; 'ok'`);
+  srv.seed('dave', '다솜');
+  srv.rooms[0].parts.push({ uid: srv.users.dave.id, agreed: Date.now(), left: false });
+  await sleep(200);
+  assert.equal(a.ev('S.news[0].people'), 3, '다른 사람이 들어오면 인원이 늘어요');
+  assert.equal(a.ev("S.news[0].members.join()"), '밥,다솜', '참여자 목록에 서버의 실제 참여자가 채워져요');
+  assert.match(text(a, 'panel'), /참여 3\/8명/);
+  assert.equal(a.ev(`document.getElementById('rc').value`), '쓰는 중', '쓰던 글과 입력칸은 다시 그리지 않아요');
+  srv.rooms[0].parts.at(-1).left = true;
+  await sleep(200);
+  assert.equal(a.ev('S.news[0].people'), 2, '나가면 줄어요');
+  assert.equal(a.ev("S.news[0].members.join()"), '밥');
+  assert.ok(ta);
+  fin(a);
+});
+
+test('서버 모닥불 참여 인원: 들어갈 때 명단은 한 번만 받는다(장면 입장과 대화창 열기가 겹쳐도)', async () => {
+  const { srv, a } = await roomApp((s) => chatRoom(s)); // 확인 간격은 기본(3초)
+  await openChat(a, newsOf(a)[0]);
+  assert.equal(calls(srv, 'GET', /\/participants$/).length, 1);
+  assert.equal(a.ev("S.news[0].members.join()"), '밥');
   fin(a);
 });
 

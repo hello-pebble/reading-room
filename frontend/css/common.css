@@ -431,6 +431,21 @@ aside.panel::-webkit-scrollbar-button {
 .acct-choice:focus-visible {
   border-color: var(--accent);
 }
+/* 책장 백업 미리보기 (결정 #106): 복원하기 전에 무엇이 들어오는지 한눈에 */
+.bk-sum {
+  list-style: none;
+  margin: 8px 0;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--accent);
+  border-radius: 12px;
+  line-height: 1.8;
+}
+.bk-note {
+  font-size: 13px;
+  margin-top: 12px;
+}
 .rec-done {
   margin: 4px 0 2px;
   font-weight: 600;

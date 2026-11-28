@@ -3,6 +3,8 @@ package kr.readingroom.app.auth;
 import jakarta.servlet.http.HttpServletRequest;
 import kr.readingroom.app.auth.dto.GoogleLoginRequest;
 import kr.readingroom.app.auth.dto.GuestLoginRequest;
+import kr.readingroom.app.auth.dto.RecoveryCodeResponse;
+import kr.readingroom.app.auth.dto.RecoveryRequest;
 import kr.readingroom.app.auth.dto.TransferCodeResponse;
 import kr.readingroom.app.auth.dto.TransferRequest;
 import kr.readingroom.app.auth.dto.LoginResponse;
@@ -45,6 +47,18 @@ public class AuthController {
     @PostMapping("/auth/transfer")
     public LoginResponse transfer(@RequestBody TransferRequest body, HttpServletRequest req) {
         return auth.redeemTransfer(body == null ? null : body.code(), body == null ? null : body.deviceKey(), req.getRemoteAddr());
+    }
+
+    /** 계정 복구 코드 만들기(결정 #104): 26자리, 만료 없이 여러 번 쓴다. 새로 만들면 이전 코드는 바로 못 쓴다. */
+    @PostMapping("/me/recovery-code")
+    public RecoveryCodeResponse issueRecoveryCode(@RequestAttribute(UserIdFilter.ATTR) long uid) {
+        return auth.issueRecoveryCode(uid);
+    }
+
+    /** 복구 코드로 이 기기를 그 계정에 잇고 로그인한다. 응답은 다른 로그인과 같다. */
+    @PostMapping("/auth/recovery")
+    public LoginResponse recovery(@RequestBody RecoveryRequest body, HttpServletRequest req) {
+        return auth.redeemRecovery(body == null ? null : body.code(), body == null ? null : body.deviceKey(), req.getRemoteAddr());
     }
 
     /** 이 기기에서 쓴 토큰만 끝낸다 */

@@ -80,6 +80,7 @@ function fakeServer() {
     calls, users, tokens, down: false,
     guests: {}, // 기기 키 → 계정 (게스트 로그인)
     codes: {}, // 이전 코드 → {user, expires(서버 시각 ms)}
+    recovery: {}, // 복구 코드 → 계정 (계정마다 하나, 만료 없음, 결정 #104)
     recs: {}, // 집 주인 번호(user.id) → 확인 전 추천 {id, fromUid, book, at}
     // fromLabel 계정이 toLabel 계정의 집에 그 계정의 책을 꽂아 둔다
     seedRecommendation(fromLabel, toLabel, bookTitle) {
@@ -177,6 +178,17 @@ function fakeServer() {
         srv.guests[key] = e.user;
         return res(200, { token: issue(e.user), expiresAt: '2099-01-01T00:00:00Z', newUser: false, user: { ...e.user } });
       }
+      // 복구 코드로 들어오기: 코드는 여러 번 쓸 수 있다. 이 기기 키가 코드의 계정으로 옮겨 온다
+      if (method === 'POST' && path === '/auth/recovery') {
+        const code = String(body.code == null ? '' : body.code).toUpperCase().replace(/[\s-]/g, '');
+        const key = String(body.deviceKey == null ? '' : body.deviceKey);
+        if (!/^[A-HJ-NP-Z2-9]{26}$/.test(code)) return res(400, { error: 'BAD_CODE', message: '복구 코드는 영문·숫자 26자리예요' });
+        if (!/^[A-Za-z0-9_-]{32,128}$/.test(key)) return res(400, { error: 'BAD_DEVICE_KEY', message: '기기 키가 올바르지 않아요' });
+        const u = srv.recovery[code];
+        if (!u) return res(404, { error: 'INVALID_CODE', message: '코드를 확인해 주세요. 새로 만든 코드가 있다면 가장 최근 코드를 입력해 주세요.' });
+        srv.guests[key] = u;
+        return res(200, { token: issue(u), expiresAt: '2099-01-01T00:00:00Z', newUser: false, user: { ...u } });
+      }
       // 책 검색 (로그인 없이 열려 있다). srv.search = {status, body}를 정해 두면 그대로 답한다
       if (method === 'GET' && path.startsWith('/books/search')) {
         const q = decodeURIComponent((path.split('?q=')[1] || '').trim());
@@ -188,6 +200,15 @@ function fakeServer() {
       }
       const user = auth && tokens[auth.replace('Bearer ', '')];
       if (!user) return res(401, { error: 'UNAUTHORIZED', message: '로그인이 필요해요' });
+      if (method === 'POST' && path === '/me/recovery-code') {
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        for (const k of Object.keys(srv.recovery)) if (srv.recovery[k] === user) delete srv.recovery[k]; // 계정마다 하나
+        let code = '';
+        for (let i = 0; i < 26; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+        srv.recovery[code] = user;
+        user.recoveryCodeAt = new Date(srv.now()).toISOString();
+        return res(200, { code, createdAt: user.recoveryCodeAt });
+      }
       if (method === 'POST' && path === '/me/transfer-code') {
         const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         for (const k of Object.keys(srv.codes)) if (srv.codes[k].user === user) delete srv.codes[k]; // 계정마다 하나

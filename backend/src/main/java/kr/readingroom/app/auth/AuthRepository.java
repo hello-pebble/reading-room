@@ -62,6 +62,19 @@ public class AuthRepository {
         return r == null ? null : r.get("user_id", Long.class);
     }
 
+    /** 복구 코드를 만들거나 바꾼다(결정 #104). 계정마다 하나라 새로 만들면 이전 코드는 바로 못 쓴다. */
+    public void upsertRecoveryCode(long userId, String codeHash, Instant now) {
+        dsl.execute("insert into recovery_code(user_id, code_hash, created_at) values (?, ?, ?::timestamptz) "
+                + "on conflict (user_id) do update set code_hash = excluded.code_hash, created_at = excluded.created_at",
+                userId, codeHash, now.toString());
+    }
+
+    /** 복구 코드의 계정. 없으면 null. 코드는 쓰고 나서도 남는다(여러 번 쓴다) */
+    public Long findRecoveryUser(String codeHash) {
+        Record r = dsl.fetchOne("select user_id from recovery_code where code_hash = ?", codeHash);
+        return r == null ? null : r.get("user_id", Long.class);
+    }
+
     /** 이 기기 키(게스트 식별자)를 그 계정에 잇는다. 이미 다른 계정에 이어져 있으면 그 연결을 이 계정으로 옮긴다. */
     public void pointIdentityTo(long userId, String provider, String providerUserId) {
         dsl.execute("insert into auth_identity(user_id, provider, provider_user_id) values (?, ?, ?) "

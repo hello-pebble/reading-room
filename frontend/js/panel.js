@@ -90,7 +90,7 @@ function renderPanel() {
   if (f === 'neighborShelf') h = neighborShelfPanel();
   if (f === 'login') h = loginPanel();
   if (f === 'guestFail') h = guestFailPanel();
-  if (f === 'transfer') h = transferPanel();
+  if (f === 'account') h = accountPanel();
   if (f === 'nickname') h = nicknamePanel();
   panel.classList.toggle('rcchat', h.includes('id="rcLog"'));
   panel.innerHTML = h;

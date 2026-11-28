@@ -42,7 +42,7 @@ public class UserIdFilter extends OncePerRequestFilter {
         // 화면 파일(GET 정적 파일)도 로그인 없이 내보낸다
         boolean staticFile = req.getMethod().equals("GET") && (p.equals("/") || p.equals("/index.html") || p.equals("/config.js") || p.equals("/favicon.ico") || p.startsWith("/js/") || p.startsWith("/css/") || p.startsWith("/vendor/"));
         return staticFile || req.getMethod().equals("OPTIONS") || p.equals("/health") || p.equals("/books/search") || (req.getMethod().equals("GET") && p.startsWith("/rooms/invite/")) || p.startsWith("/dev/") || p.startsWith("/error")
-                || (req.getMethod().equals("POST") && (p.equals("/auth/google") || p.equals("/auth/guest") || p.equals("/auth/transfer")));   // 구글·게스트·이전 코드 로그인은 토큰을 받기 전에 부른다
+                || (req.getMethod().equals("POST") && (p.equals("/auth/google") || p.equals("/auth/guest") || p.equals("/auth/transfer") || p.equals("/auth/recovery")));   // 구글·게스트·이전 코드·복구 코드 로그인은 토큰을 받기 전에 부른다
     }
 
     @Override

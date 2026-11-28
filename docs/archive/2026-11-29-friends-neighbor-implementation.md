@@ -111,3 +111,17 @@ CREATE INDEX friendship_hi ON friendship(user_hi);   -- (user_lo, …)는 유일
 - 회귀: `RecoveryCodeTest`에 복구 로그인 뒤 친구 목록 유지, `BackupTest`에 복원이 친구 관계를 바꾸지 않음.
 - 화면 `scenarios.test.js`: 친구 창 탭·수락·거절·취소·삭제 확인, 번호 찾기·요청, 받은 요청 별, 마을 집 = 친구 순서(0·1·9명), 빈 집 → 친구 창, 명단 실패 문구, 9번째 친구 목록 방문, 내 방에서 목록 방문, 방문 중 403 → 마을로, 계정 전환 때 캐시 비움, 기존 추천 회귀.
 - `npm run verify`, `cd backend && ./gradlew test`, `npm run e2e`(친구 창 겹침 점검 추가).
+
+## 8. 검토 반영 (1차 검토: NEEDS CHANGES)
+
+| 지적 | 반영 |
+|---|---|
+| **교착**: 요청자 `app_user`를 `FOR UPDATE`(`UserRepository.lock`)로 잠그면, `friendship`·`neighbor_recommendation`을 넣을 때 외래 키 확인이 부모 행에 거는 `FOR KEY SHARE`와 부딪친다. 교차 요청 동시(A→B·B→A), 요청과 추천 동시에서 서로 기다린다 | 요청 보내기는 `app_user` 행을 잠그지 않는다. 대신 광장·공유방 대화와 같은 **트랜잭션 권고 잠금** `pg_advisory_xact_lock(9_000_000_000 + 요청자 id)`로 같은 사람의 요청만 한 줄로 세운다(광장 7e9, 공유방 8e9와 겹치지 않는 범위). 친구 흐름 어디에서도 `app_user`를 `FOR UPDATE`로 잠그지 않으므로 외래 키 `KEY SHARE`와 부딪치지 않는다. 쌍 행 잠금(`FOR UPDATE`/`FOR SHARE`)은 그대로 둔다. 테스트에 "교차 요청 동시"와 "요청↔추천 동시"(교착 없이 둘 다 정상 응답)를 넣는다 |
+| 권고: 한도 설정·테스트 방법 | 숫자는 설정으로 빼지 않고 `FriendService` 상수로 둔다(바꿀 일이 생기면 그때). 50개 한도·9명 테스트는 SQL로 행을 미리 넣는다. 분당 제한은 6번째 요청 429로 확인한다 |
+| 권고: 방문 잠금 구분 | `FriendRepository.isFriend(a,b)`(잠금 없음, 방문)와 `lockFriend(a,b)`(`FOR SHARE`, 추천)를 나눈다. `NeighborService.house(userId, publicId, lock)` |
+| 권고: 내 방에서 방문 | `visitFriend(pid)`는 내 방에서 먼저 `GET /neighbors/{pid}`로 확인한 뒤 성공하면 마을에 들어가 그 집으로 간다(실패면 내 방에 남아 문구). `enterVillage(after)`에 끝난 뒤 부를 함수를 받는다 |
+| 권고: 명단 갱신 | 수락·삭제가 성공하면 `HOUSE.at = 0`(다음 입장 때 새로 받음). 지운 친구의 집은 그 자리에서 이름표를 "빈 집"으로 바꾸지 않고 누르면 "친구 목록에서 삭제한 이웃이에요"를 보인다 |
+| 권고: 캐시 이관 | 서버 연결 모드에서는 로드 직후와 로그인 때 `S.recommendations`의 `me`와 공개 번호 키·`neighbor-N` 키를 지운다(서버에서 다시 받는 값뿐). 체험판은 그대로. DATA_API 앞머리 키 설명을 고친다 |
+| 권고: 재요청 대기 범위 | 의도대로 둔다: 거절·취소·삭제 뒤 24시간은 **두 사람 누구도** 다시 요청할 수 없다(요청·취소 반복으로 상대에게 별을 켰다 껐다 하는 것도 막는다). 결정 #107에 적는다 |
+| 권고: 결정 날짜·표시 | 날짜는 작업 지시대로 2026-11-29. #81·#62 행 머리에 "#107이 대체/좁힘" 표시를 더한다 |
+| 권고: 집 테스트 | 0·1·8·9명을 확인한다 |

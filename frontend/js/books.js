@@ -92,6 +92,7 @@ async function flushBookSave() {
     await API.patch('/books/' + p.id, body);
   } catch (e) {
     toast(e.message);
+    return false; // 책장 백업은 저장에 실패하면 내려받지 않는다 (account.js)
   }
 }
 

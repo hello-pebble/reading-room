@@ -2312,14 +2312,14 @@ const findAccount = async (b, code, confirm) => {
   await settle();
 };
 
-test('내 계정: 처음에는 두 갈래만 보이고, 고른 화면 하나만 보인다', async () => {
+test('내 계정: 처음에는 갈래(복구 코드 보관·기존 계정 로그인·책장 백업)만 보이고, 고른 화면 하나만 보인다', async () => {
   const srv = fakeServer();
   const a = await guestDevice(srv, '나무');
   assert.equal(a.doc.getElementById('accountBtn').textContent, '내 계정');
   a.click('#accountBtn');
   assert.equal(a.ev('panelOpen'), 'account');
   const choices = [...a.doc.querySelectorAll('#panel .acct-choice b')].map((b) => b.textContent);
-  assert.deepEqual(choices, ['계정 복구 코드 보관하기', '기존 계정으로 로그인하기']);
+  assert.deepEqual(choices, ['계정 복구 코드 보관하기', '기존 계정으로 로그인하기', '책장 백업']); // 책장 백업은 결정 #106
   assert.match(text(a, 'panel'), /기기를 바꿔도 지금 계정으로 돌아올 수 있어요/);
   assert.match(text(a, 'panel'), /보관해 둔 복구 코드가 있을 때 선택해요/);
   assert.equal(a.doc.getElementById('xin'), null, '처음 화면에는 입력칸이 없어요');
@@ -2330,7 +2330,7 @@ test('내 계정: 처음에는 두 갈래만 보이고, 고른 화면 하나만 
   assert.equal(a.doc.querySelector('#panel [data-act=recIssue]'), null, '로그인 화면에는 코드 보관이 없어요');
   assert.doesNotMatch(text(a, 'panel'), /합쳐지지/, '합쳐지지 않는다는 안내는 바꾸기 직전에만');
   a.click('#panel [data-act=acctMenu]');
-  assert.equal(a.doc.querySelectorAll('#panel .acct-choice').length, 2);
+  assert.equal(a.doc.querySelectorAll('#panel .acct-choice').length, 3);
   fin(a);
 });
 
@@ -2393,6 +2393,94 @@ test('코드 보관: 파일로 저장하면 이름에 코드가 없는 텍스트
   assert.match(body, /닉네임: 나무/);
   assert.ok(body.includes(code.match(/.{1,4}/g).join('-')));
   assert.ok(!name.includes(code));
+  fin(a);
+});
+
+// ---- 책장 백업 (결정 #106): 내려받기와 빈 책장에 가져오기 ----
+const signedIn = async (srv, label, nick) => {
+  const a = load({ api: srv, local: { [TOKEN]: srv.seed(label, nick) } });
+  await settle();
+  await settle();
+  return a;
+};
+const openBackup = (a) => {
+  a.click('#accountBtn');
+  a.click('#panel [data-act=acctBackup]');
+};
+// 다운로드 링크를 가로채 파일 이름과 내용을 돌려준다
+const catchDownload = (a) => {
+  const got = {};
+  a.w.URL.createObjectURL = (b) => ((got.blob = b), 'blob:bk');
+  a.w.URL.revokeObjectURL = () => {};
+  a.w.HTMLAnchorElement.prototype.click = function () { got.name = this.download; };
+  got.text = () => new Promise((ok) => { const f = new a.w.FileReader(); f.onload = () => ok(f.result); f.readAsText(got.blob); });
+  return got;
+};
+const pickFile = async (a, text) => {
+  a.w.__bk = new a.w.File([text], 'backup.json', { type: 'application/json' });
+  a.ev('pickBackup(window.__bk)');
+  await settle();
+  await settle();
+};
+
+test('책장 백업: 내려받으면 한국 날짜 이름의 JSON에 내 책이 담기고, 켜 둔 스탠드가 있으면 먼저 끄라고 한다', async () => {
+  const srv = fakeServer();
+  const a = await signedIn(srv, 'alice', '나무');
+  await a.ev("API.post('/books', { title: '토지', totalPages: 100 })");
+  const got = catchDownload(a);
+  openBackup(a);
+  assert.match(a.doc.getElementById('panel').textContent, /복구 코드도 이 파일에 들어가지 않아요/);
+
+  a.ev("S.session = { id: 1 }");
+  a.click('#panel [data-act=bkDown]');
+  assert.match(a.doc.getElementById('acctErr').textContent, /스탠드를 끄고/);
+  assert.equal(calls(srv, 'GET', /^\/me\/backup$/).length, 0);
+
+  a.ev('S.session = null');
+  a.click('#panel [data-act=bkDown]');
+  await settle();
+  assert.match(got.name, /^독서마을_책장_\d{4}-\d{2}-\d{2}\.json$/);
+  const file = JSON.parse(await got.text());
+  assert.equal(file.format, 'reading-room-backup');
+  assert.deepEqual(file.books.map((b) => b.title), ['토지']);
+  fin(a);
+});
+
+test('책장 백업: 빈 책장에서 파일을 고르면 미리보기를 보이고, 복원하면 책이 불러와진다', async () => {
+  const srv = fakeServer();
+  const a = await signedIn(srv, 'alice', '나무');
+  await a.ev("API.post('/books', { title: '토지', totalPages: 100 })");
+  const text = JSON.stringify(await a.ev("API.get('/me/backup')"));
+  fin(a);
+
+  const b = await signedIn(srv, 'bob', '바다');
+  openBackup(b);
+  await pickFile(b, '{깨진');
+  assert.match(b.doc.getElementById('acctErr').textContent, /백업 파일을 읽지 못했어요/);
+  assert.equal(calls(srv, 'POST', /^\/me\/backup\/preview$/).length, 0);
+
+  await pickFile(b, text);
+  assert.match(b.doc.querySelector('#panel .bk-sum').textContent, /책 1권/);
+  assert.equal(srv.users.bob.books, undefined, '미리보기는 아무것도 넣지 않는다');
+  b.click('#panel [data-act=bkRestore]');
+  await settle();
+  await settle();
+  assert.deepEqual(srv.users.bob.books.map((x) => x.title), ['토지']);
+  assert.equal(b.ev('panelOpen'), null);
+  assert.equal(b.ev('S.reading && S.reading.title'), '토지');
+  fin(b);
+});
+
+test('책장 백업: 기록이 있는 책장에는 가져오지 않고 서버의 안내를 보인다', async () => {
+  const srv = fakeServer();
+  const a = await signedIn(srv, 'alice', '나무');
+  await a.ev("API.post('/books', { title: '토지', totalPages: 100 })");
+  const text = JSON.stringify(await a.ev("API.get('/me/backup')"));
+  openBackup(a);
+  await pickFile(a, text);
+  assert.equal(a.doc.querySelector('#panel .bk-sum'), null);
+  assert.match(a.doc.getElementById('acctErr').textContent, /기록이 있는 책장/);
+  assert.equal(calls(srv, 'POST', /^\/me\/backup\/import$/).length, 0);
   fin(a);
 });
 
@@ -2489,6 +2577,8 @@ test('계정 창의 모양: 버튼 줄(.foot)은 마지막에 하나뿐이고 �
     '코드 보관(새 코드 물음)': "ACCT.locked = false; ACCT.view = 'save'; ACCT.rec = null; ACCT.recAsk = true; S.user.recoveryCodeAt = '2026-11-28T03:00:00Z'; openAccount('account')",
     '기존 계정 로그인': "ACCT.locked = false; ACCT.view = 'login'; ACCT.confirm = false; openAccount('account', '코드를 확인해 주세요')",
     '계정 바꾸기 확인': "ACCT.locked = false; ACCT.view = 'login'; ACCT.confirm = true; openAccount('account')",
+    '책장 백업': "ACCT.locked = false; ACCT.view = 'backup'; ACCT.bk = null; openAccount('account', '켜 둔 스탠드는 담기지 않아요')",
+    '책장 백업 미리보기': "ACCT.locked = false; ACCT.view = 'backup'; ACCT.bk = { data: {}, sum: { exportedAt: '2026-11-27T03:00:00Z', books: 3, notes: 2, records: 5, campStays: 1, monthlyGoals: 2, excluded: ['공유방 대화 스냅샷'] } }; openAccount('account')",
     '기존 계정 로그인(잠김)': "ACCT.locked = true; ACCT.view = 'login'; ACCT.confirm = false; ACCT.rec = null; openAccount('account')",
     '개발용 로그인': "ACCT.locked = false; openAccount('login', '로그인이 만료됐어요')",
     '시작 실패': "ACCT.locked = false; openAccount('guestFail', '서버에 연결할 수 없어요')",

@@ -1,7 +1,7 @@
 // 계정 · 서버 연결 모드(?api=)의 시작·닉네임 창과 시작 순서 (서버 연결 1단계). ?api가 없으면 아무것도 하지 않는다.
 // 기본은 게스트로 시작이다(결정 #84): 가입 없이 기기가 만든 무작위 키로 서버(POST /auth/guest)에 들어가고, 같은 기기는 같은 계정이다.
 // 주소 끝에 &dev=1을 붙이면 예전처럼 이름으로 로그인하는 개발용 로그인(서버의 dev 프로파일 POST /dev/login)과 로그아웃을 쓴다.
-const ACCT = { err: '', busy: false, locked: false, label: '', nick: '', view: null, rec: null, recAsk: false, confirm: false, xin: '' };
+const ACCT = { err: '', busy: false, locked: false, label: '', nick: '', view: null, rec: null, recAsk: false, confirm: false, xin: '', bk: null };
 const DEV_LOGIN = (() => {
   try {
     return new URLSearchParams(location.search).has('dev');
@@ -51,7 +51,35 @@ function accountMenu() {
   return (
     acctHead('내 계정', true) +
     acctChoice('acctSave', '계정 복구 코드 보관하기', at ? '복구 코드 보관 완료 · ' + kdate(at) : '기기를 바꿔도 지금 계정으로 돌아올 수 있어요.') +
-    acctChoice('acctLogin', '기존 계정으로 로그인하기', '보관해 둔 복구 코드가 있을 때 선택해요.')
+    acctChoice('acctLogin', '기존 계정으로 로그인하기', '보관해 둔 복구 코드가 있을 때 선택해요.') +
+    acctChoice('acctBackup', '책장 백업', '책·메모·독서 기록을 파일로 보관하고 새 책장에 가져와요.')
+  );
+}
+// 책장 백업(결정 #106): 내려받기와 빈 책장에 가져오기. ACCT.bk = {data, sum}은 고른 파일과 서버 미리보기
+function accountBackup() {
+  const dis = ACCT.busy ? ' disabled' : '';
+  const s = ACCT.bk && ACCT.bk.sum;
+  if (s)
+    return (
+      acctHead('이 백업으로 복원할까요?', true) +
+      `<ul class="bk-sum">
+       <li>백업한 날 <b>${esc(kdate(s.exportedAt))}</b></li>
+       <li>책 <b>${s.books}</b>권 · 메모 <b>${s.notes}</b>개 · 독서 기록 <b>${s.records}</b>개</li>
+       <li>모닥불 시간 <b>${s.campStays}</b>개 · 월 목표 <b>${s.monthlyGoals}</b>달</li>
+     </ul>
+     <p class="muted">담기지 않는 것: ${esc((s.excluded || []).join(', '))}. 닉네임·아바타는 지금 그대로예요.</p>
+     ${ACCT.err ? acctErr() : ''}
+     <div class="row"><button class="primary" data-act="bkRestore"${dis}>이 책장에 복원</button><button data-act="bkCancel"${dis}>취소</button></div>`
+    );
+  return (
+    acctHead('책장 백업', true) +
+    `<p class="muted">책·메모·독서 기록·월 목표를 파일로 보관해요. 나만 볼 수 있는 곳에 보관해 주세요.</p>
+     <button class="primary" data-act="bkDown" style="width:100%"${dis}>내 책장 다운로드</button>
+     <button data-act="bkPick" style="width:100%;margin-top:8px"${dis}>백업 파일 가져오기</button>
+     <input type="file" id="bkFile" accept=".json,application/json" hidden>
+     <p class="muted bk-note">켜 둔 스탠드와 모닥불에 머무는 중인 시간은 담기지 않아요. 복구 코드도 이 파일에 들어가지 않아요. 가져오기는 기록이 없는 새 책장에서만 돼요.</p>
+     ${ACCT.err ? acctErr() : ''}` +
+    acctBack
   );
 }
 function accountSave() {
@@ -105,6 +133,7 @@ function accountLogin() {
 function accountPanel() {
   if (ACCT.locked || ACCT.view === 'login') return accountLogin();
   if (ACCT.view === 'save') return accountSave();
+  if (ACCT.view === 'backup') return accountBackup();
   return accountMenu();
 }
 function nicknamePanel() {
@@ -294,17 +323,98 @@ function saveRecFile() {
     '이 코드를 아는 사람은 내 계정에 로그인할 수 있어요. 나만 볼 수 있는 곳에 보관해 주세요.',
     '',
   ].join('\r\n');
+  if (!downloadFile('독서마을-복구코드.txt', text, 'text/plain;charset=utf-8')) toast('파일로 저장하지 못했어요. 코드를 복사해 보관해 주세요');
+}
+// 브라우저가 내려받기를 시작했는지까지만 안다(실제로 저장됐는지는 모른다)
+function downloadFile(name, text, type) {
   try {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = '독서마을-복구코드.txt';
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
   } catch (e) {
-    toast('파일로 저장하지 못했어요. 코드를 복사해 보관해 주세요');
+    return false;
+  }
+}
+// 책장 백업 내려받기: 켜진 스탠드는 담기지 않으니 먼저 끄게 하고, 기다리던 쪽수 저장을 끝낸 뒤 받는다
+async function doBackupDown() {
+  if (ACCT.busy) return;
+  ACCT.err = '';
+  if (S.session) {
+    ACCT.err = '켜 둔 스탠드는 담기지 않아요. 스탠드를 끄고 받아 주세요';
+    return renderPanel();
+  }
+  ACCT.busy = true;
+  renderPanel();
+  try {
+    if ((await flushBookSave()) === false) throw new Error('쪽수를 저장하지 못했어요. 잠시 뒤 다시 받아 주세요');
+    const data = await API.get('/me/backup');
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+    if (!downloadFile('독서마을_책장_' + day + '.json', JSON.stringify(data, null, 2), 'application/json;charset=utf-8'))
+      throw new Error('파일로 저장하지 못했어요');
+    toast('파일을 내려받기 시작했어요');
+  } catch (e) {
+    ACCT.err = e.message;
+  }
+  ACCT.busy = false;
+  if (panelOpen === 'account') renderPanel();
+}
+const readText = (f) =>
+  new Promise((ok, no) => {
+    const r = new FileReader(); // Blob.text()가 없는 브라우저도 있다
+    r.onload = () => ok(r.result);
+    r.onerror = () => no(r.error);
+    r.readAsText(f);
+  });
+// 파일을 고르면 쓰기 없이 서버에서 검사해 미리보기를 보인다
+async function pickBackup(file) {
+  if (!file || ACCT.busy) return;
+  ACCT.err = '';
+  ACCT.bk = null;
+  if (file.size > 10 * 1024 * 1024) {
+    ACCT.err = '백업 파일이 너무 커요(10MB까지)';
+    return renderPanel();
+  }
+  ACCT.busy = true;
+  renderPanel();
+  try {
+    let data;
+    try {
+      data = JSON.parse(await readText(file));
+    } catch (e) {
+      throw new Error('백업 파일을 읽지 못했어요. 내려받은 파일 그대로인지 확인해 주세요');
+    }
+    ACCT.bk = { data, sum: await API.post('/me/backup/preview', data) };
+  } catch (e) {
+    ACCT.bk = null;
+    ACCT.err = e.message;
+  }
+  ACCT.busy = false;
+  if (panelOpen === 'account') renderPanel();
+}
+// 복원: 같은 파일을 다시 보내도 서버가 한 번만 넣으므로, 실패하면 그대로 다시 누르면 된다
+async function doBackupRestore() {
+  if (ACCT.busy || !ACCT.bk) return;
+  ACCT.busy = true;
+  ACCT.err = '';
+  renderPanel();
+  try {
+    const r = await API.post('/me/backup/import', ACCT.bk.data);
+    ACCT.bk = null;
+    ACCT.busy = false;
+    calReset(); // 달력·목표는 다음 그리기 때 서버에서 다시 받는다 (calendar.js)
+    await Promise.all([loadBooks(), loadSession()]);
+    finishAccountPanel();
+    toast('책 ' + r.books + '권을 복원했어요');
+  } catch (e) {
+    ACCT.busy = false;
+    ACCT.err = e.message;
+    if (panelOpen === 'account') renderPanel();
   }
 }
 // go: 계정 바꾸기 확인을 마쳤다. 처음 닉네임을 정하는 새 계정(잠김)은 잃을 기록이 없어 묻지 않는다
@@ -371,9 +481,10 @@ function accountAction(act) {
   else if (act === 'openFind') {
     ACCT.view = 'login';
     openAccount('account');
-  } else if (act === 'acctMenu' || act === 'acctSave' || act === 'acctLogin') {
-    ACCT.view = act === 'acctSave' ? 'save' : act === 'acctLogin' ? 'login' : null;
+  } else if (act === 'acctMenu' || act === 'acctSave' || act === 'acctLogin' || act === 'acctBackup') {
+    ACCT.view = { acctSave: 'save', acctLogin: 'login', acctBackup: 'backup' }[act] || null;
     ACCT.err = '';
+    ACCT.bk = null;
     ACCT.recAsk = false;
     ACCT.confirm = false;
     renderPanel();
@@ -398,6 +509,17 @@ function accountAction(act) {
     renderPanel();
   }
   else if (act === 'saveNick') doSaveNick();
+  else if (act === 'bkDown') doBackupDown();
+  else if (act === 'bkPick') {
+    const f = document.getElementById('bkFile');
+    f.value = ''; // 같은 파일을 다시 골라도 change가 일어나게
+    f.click();
+  } else if (act === 'bkRestore') doBackupRestore();
+  else if (act === 'bkCancel') {
+    ACCT.bk = null;
+    ACCT.err = '';
+    renderPanel();
+  }
   else return false;
   return true;
 }
@@ -418,6 +540,7 @@ async function bootAccount() {
     ACCT.recAsk = false;
     ACCT.confirm = false;
     ACCT.xin = '';
+    ACCT.bk = null;
     openAccount('account');
   };
   panel.addEventListener('keydown', (e) => {
@@ -425,6 +548,9 @@ async function bootAccount() {
     if (e.target.id === 'loginLabel') doLogin();
     else if (e.target.id === 'nickInput') doSaveNick();
     else if (e.target.id === 'xin') doFindAccount(false);
+  });
+  panel.addEventListener('change', (e) => {
+    if (e.target.id === 'bkFile') pickBackup(e.target.files && e.target.files[0]);
   });
   API.onUnauthorized = () => {
     showAccountButtons(false);

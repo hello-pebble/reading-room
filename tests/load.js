@@ -200,6 +200,18 @@ function fakeServer() {
       }
       const user = auth && tokens[auth.replace('Bearer ', '')];
       if (!user) return res(401, { error: 'UNAUTHORIZED', message: '로그인이 필요해요' });
+      // 책장 백업 (결정 #106): 책만 흉내 낸다. 기록이 있는 책장에는 가져올 수 없다
+      if (method === 'GET' && path === '/me/backup') {
+        const books = (user.books || []).map(({ id, percent, notes, ...b }) => ({ ...b, notes: [], records: [] }));
+        return res(200, { format: 'reading-room-backup', version: 1, backupId: '11111111-1111-4111-8111-111111111111', exportedAt: new Date(srv.now()).toISOString(), timezone: 'Asia/Seoul', books, campStays: [], monthlyGoals: [], excluded: ['공유방 대화 스냅샷'] });
+      }
+      if (method === 'POST' && (path === '/me/backup/preview' || path === '/me/backup/import')) {
+        if (body.format !== 'reading-room-backup') return res(400, { error: 'BAD_BACKUP', message: '독서 마을 책장 백업 파일이 아니에요' });
+        if ((user.books || []).length) return res(409, { error: 'NOT_EMPTY', message: '기록이 있는 책장에는 가져올 수 없어요' });
+        const sum = { exportedAt: body.exportedAt, books: body.books.length, notes: 0, records: 0, campStays: 0, monthlyGoals: 0, excluded: body.excluded };
+        if (path === '/me/backup/import') for (const b of body.books) mkBook(user, b);
+        return res(200, sum);
+      }
       if (method === 'POST' && path === '/me/recovery-code') {
         const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         for (const k of Object.keys(srv.recovery)) if (srv.recovery[k] === user) delete srv.recovery[k]; // 계정마다 하나

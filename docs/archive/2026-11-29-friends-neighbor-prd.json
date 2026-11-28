@@ -18,8 +18,8 @@
         "cd backend && ./gradlew test 통과, npm run verify 통과"
       ],
       "priority": 1,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "FriendTest 13개 통과(교차·수락/취소·대기 한도 동시 포함)"
     },
     {
       "id": "US-002",

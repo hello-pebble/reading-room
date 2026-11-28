@@ -342,6 +342,18 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
     await page.waitForTimeout(450);
     (await audit()).forEach(i => found.push(f + ': ' + i));
   }
+  // 내 계정 창과 막 만든 복구 코드 카드: 26자리 코드가 폰 폭에서 넘치지 않는다 (결정 #104)
+  for (const [n, js] of [
+    ['내 계정', "ACCT.locked=false;ACCT.view=null;ACCT.rec=null;openAccount('account')"],
+    ['복구 코드 카드', "ACCT.locked=false;ACCT.view='save';ACCT.rec={code:'FERYU6BXKQ2MZP7WT3HJ8NVC4D',createdAt:'2026-11-28T03:00:00Z'};openAccount('account')"],
+    ['기존 계정 로그인', "ACCT.locked=false;ACCT.view='login';ACCT.confirm=false;openAccount('account','코드를 확인해 주세요')"],
+    ['계정 바꾸기 확인', "ACCT.locked=false;ACCT.view='login';ACCT.confirm=true;openAccount('account')"],
+  ]) {
+    await closeAll();
+    await page.evaluate(js);
+    await page.waitForTimeout(300);
+    (await audit()).forEach(i => found.push(n + ': ' + i));
+  }
   await closeAll();
   await page.evaluate(() => enterVillage());
   await page.waitForFunction('VIEW==="village"');

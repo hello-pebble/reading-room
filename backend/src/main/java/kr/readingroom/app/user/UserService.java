@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import kr.readingroom.app.common.ApiException;
+import kr.readingroom.app.common.Db;
 import org.jooq.Record;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -82,7 +83,8 @@ public class UserService {
     private UserResponse view(Record r) {
         try {
             return new UserResponse(r.get("id", Long.class), r.get("public_id", String.class), r.get("nickname", String.class),
-                    json.readValue(r.get("avatar", String.class), AvatarResponse.class), r.get("needs_nickname", Boolean.class));
+                    json.readValue(r.get("avatar", String.class), AvatarResponse.class), r.get("needs_nickname", Boolean.class),
+                    Db.instant(r, "recovery_code_at"));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }

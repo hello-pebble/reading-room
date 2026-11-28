@@ -27,10 +27,11 @@ public class UserRepository {
 
     public Record insert(String nickname) {
         // 개발용 생성은 닉네임을 이미 정한 것으로 친다 (구글 가입은 AuthRepository.insertUser가 임시 닉네임으로 만든다). 공개 번호는 DB가 채운다.
-        return dsl.fetchOne("insert into app_user(nickname, nickname_chosen_at) values (?, now()) returning id, public_id::text as public_id, nickname, avatar::text as avatar, false as needs_nickname", nickname);
+        return dsl.fetchOne("insert into app_user(nickname, nickname_chosen_at) values (?, now()) returning id, public_id::text as public_id, nickname, avatar::text as avatar, false as needs_nickname, null::timestamptz as recovery_code_at", nickname);
     }
 
     public Record findById(long id) {
-        return dsl.fetchOne("select id, public_id::text as public_id, nickname, avatar::text as avatar, nickname_chosen_at is null as needs_nickname from app_user where id = ?", id);
+        return dsl.fetchOne("select id, public_id::text as public_id, nickname, avatar::text as avatar, nickname_chosen_at is null as needs_nickname, "
+                + "(select created_at from recovery_code where user_id = app_user.id) as recovery_code_at from app_user where id = ?", id);
     }
 }

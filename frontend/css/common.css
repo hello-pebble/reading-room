@@ -407,6 +407,88 @@ aside.panel::-webkit-scrollbar-button {
   background: #fff;
   margin: 8px 0;
 }
+/* 내 계정의 두 갈래: 누르는 카드 하나에 할 일 하나 (결정 #104) */
+.acct-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  margin: 8px 0;
+  background: #fff;
+  border-radius: 12px;
+}
+.acct-choice b {
+  display: block;
+  font-size: 16px;
+}
+.acct-choice span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.acct-choice:hover,
+.acct-choice:focus-visible {
+  border-color: var(--accent);
+}
+.rec-done {
+  margin: 4px 0 2px;
+  font-weight: 600;
+  color: var(--accent);
+}
+/* 계정 복구 코드 (결정 #104): 도서관 대출 카드처럼 보인다. 이 창에서 눈에 띄는 것은 이 카드 하나뿐이다 */
+.rec-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 2px dashed var(--line);
+  border-left: 6px solid var(--accent);
+  border-radius: 4px 10px 10px 4px;
+  padding: 10px 14px 26px;
+  margin: 0 0 10px;
+  animation: rec-in 150ms ease-out;
+}
+.rec-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rec-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font: 600 20px/1.4 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  -webkit-user-select: all;
+  user-select: all;
+}
+.rec-code span {
+  white-space: nowrap;
+}
+.rec-stamp {
+  position: absolute;
+  right: 12px;
+  bottom: 5px;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  transform: rotate(-3deg);
+}
+@keyframes rec-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-card {
+    animation: none;
+  }
+}
 .muted {
   color: var(--muted);
   font-size: 13px;

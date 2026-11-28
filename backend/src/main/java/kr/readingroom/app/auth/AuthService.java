@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import kr.readingroom.app.auth.dto.LoginResponse;
+import kr.readingroom.app.auth.dto.RecoveryCodeResponse;
 import kr.readingroom.app.auth.dto.TransferCodeResponse;
 import kr.readingroom.app.common.ApiException;
 import kr.readingroom.app.common.IpWindowLimit;
@@ -40,10 +41,12 @@ public class AuthService implements TokenResolver {
     private final Clock clock;
     private final IpWindowLimit signups; // 게스트 새 계정: IP당 한 시간(결정 #84)
     private final IpWindowLimit attempts; // 이전 코드 입력: IP당 10분(결정 #85)
+    private final IpWindowLimit recoveries; // 복구 코드 입력: IP당 10분(결정 #104)
 
     public AuthService(GoogleIdTokenVerifier verifier, AuthRepository auth, UserService users, TransactionTemplate tx, Clock clock,
             @Value("${app.auth.guest-signups-per-hour-per-ip:30}") int signupsPerHour,
-            @Value("${app.auth.transfer-attempts-per-10min-per-ip:10}") int attemptsPer10Min) {
+            @Value("${app.auth.transfer-attempts-per-10min-per-ip:10}") int attemptsPer10Min,
+            @Value("${app.auth.recovery-attempts-per-10min-per-ip:10}") int recoveriesPer10Min) {
         this.verifier = verifier;
         this.auth = auth;
         this.users = users;
@@ -51,6 +54,7 @@ public class AuthService implements TokenResolver {
         this.clock = clock;
         this.signups = new IpWindowLimit(clock, signupsPerHour, Duration.ofHours(1));
         this.attempts = new IpWindowLimit(clock, attemptsPer10Min, Duration.ofMinutes(10));
+        this.recoveries = new IpWindowLimit(clock, recoveriesPer10Min, Duration.ofMinutes(10));
     }
 
     /** ID 토큰 확인(외부 키 내려받기가 있을 수 있어 DB 트랜잭션 밖에서)을 먼저 하고, 사용자 찾기·만들기와 세션 발급은 한 트랜잭션으로 한다. */
@@ -90,11 +94,56 @@ public class AuthService implements TokenResolver {
      * 서버에는 SHA-256만 저장하고 원문은 이 응답에서만 보인다.
      */
     public TransferCodeResponse issueTransferCode(long userId) {
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 8; i++) code.append(CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length())));
+        String code = randomCode(8);
         Instant now = clock.instant(), expires = now.plus(TRANSFER_LIFETIME);
-        auth.upsertTransferCode(userId, hash(code.toString()), now, expires);
-        return new TransferCodeResponse(code.toString(), expires);
+        auth.upsertTransferCode(userId, hash(code), now, expires);
+        return new TransferCodeResponse(code, expires);
+    }
+
+    private static String randomCode(int n) {
+        StringBuilder code = new StringBuilder();
+        for (int i = 0; i < n; i++) code.append(CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length())));
+        return code.toString();
+    }
+
+    /** 대소문자·공백·줄바꿈·하이픈을 무시한다 */
+    private static String normalizeCode(String raw) {
+        return raw == null ? "" : raw.toUpperCase().replaceAll("[\\s-]", "");
+    }
+
+    private static String requireDeviceKey(String deviceKey) {
+        if (deviceKey == null || !DEVICE_KEY.matcher(deviceKey).matches())
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_DEVICE_KEY", "기기 키가 올바르지 않아요");
+        return hash(deviceKey);
+    }
+
+    static final int RECOVERY_LENGTH = 26; // 32글자에서 26자리 = 130비트
+
+    /**
+     * 계정 복구 코드를 만든다(결정 #104): 26자리, 만료 없이 여러 번 쓴다, 계정마다 하나(새로 만들면 이전 코드는 바로 못 쓴다).
+     * 서버에는 SHA-256만 저장하고 원문은 이 응답에서만 보인다.
+     * ponytail: 사람이 정한 비밀번호가 아니라 130비트 무작위라 느린 해시(bcrypt) 없이 SHA-256으로 찾는다. 사람이 정하는 비밀번호를 받게 되면 bcrypt로 바꾼다.
+     */
+    public RecoveryCodeResponse issueRecoveryCode(long userId) {
+        String code = randomCode(RECOVERY_LENGTH);
+        Instant now = clock.instant();
+        auth.upsertRecoveryCode(userId, hash(code), now);
+        return new RecoveryCodeResponse(code, now);
+    }
+
+    /** 복구 코드로 이 기기를 그 계정에 잇고 로그인한다. 코드 모양이 맞는 시도는 IP당 10분에 10번까지다(켜 둔다). */
+    public LoginResponse redeemRecovery(String rawCode, String deviceKey, String ip) {
+        String code = normalizeCode(rawCode);
+        if (!code.matches("[A-HJ-NP-Z2-9]{" + RECOVERY_LENGTH + "}"))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_CODE", "복구 코드는 영문·숫자 26자리예요");
+        String subject = requireDeviceKey(deviceKey);
+        if (!recoveries.tryAcquire(ip)) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "잠시 뒤에 다시 시도해 주세요");
+        return tx.execute(status -> {
+            Long userId = auth.findRecoveryUser(hash(code));
+            if (userId == null)
+                throw new ApiException(HttpStatus.NOT_FOUND, "INVALID_CODE", "코드를 확인해 주세요. 새로 만든 코드가 있다면 가장 최근 코드를 입력해 주세요.");
+            return attachDevice(userId, subject, clock.instant());
+        });
     }
 
     /**
@@ -102,25 +151,28 @@ public class AuthService implements TokenResolver {
      * 그 연결이 코드의 계정으로 옮겨 간다. 코드는 한 번만 쓸 수 있고, 코드 모양이 맞는 시도는 IP당 10분에 10번까지 센다.
      */
     public LoginResponse redeemTransfer(String rawCode, String deviceKey, String ip) {
-        String code = rawCode == null ? "" : rawCode.toUpperCase().replaceAll("[\s-]", "");
+        String code = normalizeCode(rawCode);
         if (!code.matches("[A-HJ-NP-Z2-9]{8}")) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_CODE", "코드는 영문·숫자 8자리예요");
-        if (deviceKey == null || !DEVICE_KEY.matcher(deviceKey).matches())
-            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_DEVICE_KEY", "기기 키가 올바르지 않아요");
+        String subject = requireDeviceKey(deviceKey);
         // 한도 없이 어디까지 되는지 보려고 잠시 끈다(2026-11-24). 켜려면 주석을 푼다
         // if (!attempts.tryAcquire(ip)) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "잠시 뒤에 다시 시도해 주세요");
-        String subject = hash(deviceKey);
         return tx.execute(status -> {
             Instant now = clock.instant();
             Long userId = auth.consumeTransferCode(hash(code), now);
             if (userId == null) throw new ApiException(HttpStatus.NOT_FOUND, "INVALID_CODE", "코드가 없거나 만료됐어요");
-            auth.lockIdentity(GUEST, subject);
-            auth.pointIdentityTo(userId, GUEST, subject);
-            auth.deleteExpired(userId, now);
-            String token = newToken();
-            Instant expires = now.plus(LIFETIME);
-            auth.insertSession(hash(token), userId, now, expires);
-            return new LoginResponse(token, expires, false, users.get(userId));
+            return attachDevice(userId, subject, now);
         });
+    }
+
+    /** 이 기기 키를 그 계정으로 옮겨 잇고 새 세션을 준다(이전 코드·복구 코드 공통, 트랜잭션 안에서 부른다) */
+    private LoginResponse attachDevice(long userId, String subject, Instant now) {
+        auth.lockIdentity(GUEST, subject);
+        auth.pointIdentityTo(userId, GUEST, subject);
+        auth.deleteExpired(userId, now);
+        String token = newToken();
+        Instant expires = now.plus(LIFETIME);
+        auth.insertSession(hash(token), userId, now, expires);
+        return new LoginResponse(token, expires, false, users.get(userId));
     }
 
     private LoginResponse loginOrCreate(String provider, String subject) {

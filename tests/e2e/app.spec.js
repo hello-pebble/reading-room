@@ -309,7 +309,9 @@ test('폰 폭 경계: 761px와 760px에서 방 구도가 바뀌어도 오류가 
 
 // 창 모양: 모든 창을 열어 보고, 버튼 줄이 창 맨 아래에 하나만 있고 카드와 겹치지 않으며, 컨트롤이 창 밖으로 나가거나 서로 겹치지 않는지 본다.
 // (맨 아래 고정 버튼 줄 밑으로 긴 내용이 스크롤되는 것은 의도된 구조라 겹침에서 뺀다.) 데스크톱·폰 두 화면에서 돈다.
-test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력칸이 겹치거나 넘치지 않는다', async ({ page }) => {
+test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력칸이 겹치거나 넘치지 않는다', async ({ page }, info) => {
+  // 폰은 흔한 가장 좁은 폭(360px)에서 본다. Pixel 5(393px)에서는 친구 창 탭 줄바꿈이 보이지 않았다
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
   const errors = await open(page);
   const audit = () => page.evaluate(() => {
     const inter = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
@@ -323,6 +325,8 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
     const folded = e => { const d = e.closest('details'); return !!d && !d.open; };   // 접힌 "테스트 도구" 상자 안은 보이지 않으니 뺀다
     const ctrls = [...p.querySelectorAll('button,input,textarea,select')].filter(e => e.offsetParent !== null && !folded(e));
     ctrls.forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > pr.right + 1 || r.left < pr.left - 1)) issues.push('창 밖으로 나감: ' + (e.innerText || e.id).slice(0, 12)); });
+    // 탭 글자는 한 줄이어야 한다 (폰 폭에서 "친/구"처럼 글자 중간이 꺾이던 결함)
+    p.querySelectorAll('.tabs button').forEach(b => { const rg = document.createRange(); rg.selectNodeContents(b); if (new Set([...rg.getClientRects()].map(r => Math.round(r.top))).size > 1) issues.push('탭 글자 줄바꿈: ' + b.innerText.replace(/\s+/g, ' ')); });
     for (let i = 0; i < ctrls.length; i++) for (let j = i + 1; j < ctrls.length; j++) {
       const a = ctrls[i], b = ctrls[j];
       if (a.contains(b) || b.contains(a) || a.closest('.foot') || b.closest('.foot')) continue;   // 고정 버튼 줄 밑 스크롤은 의도된 구조

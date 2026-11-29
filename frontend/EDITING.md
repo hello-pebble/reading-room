@@ -32,6 +32,7 @@
 | 모닥불 장면 읽은 시간·시간 다 되면 광장으로 | `shared-room.js` | `rhours`, `roomsMadeToday`, `fireSharedRoomsDue`, `recordCampTime`, `endCampToPlaza` |
 | 마을·모닥불 이름표와 말풍선 | `common.css` | `.vlab`, `.vbub` |
 | 이웃집 방문·추천 조건·확인 | `neighbor.js` | `NEIGHBORS`, `neighborShelfPanel`, `putRecommendation`, `neighborAction` |
+| 책갈피 편지(결정 #108) | `neighbor.js`·`books.js`·`room.css` | 보내기 상자 `letterBoxHtml`, 받은 카드 `incomingGiftHtml`(담기), 열림·편지 줄 `loadLetters`·`letterHtml`·`letterNewsHtml`, 창문 별 `letterNew`, 모양 `.letter` |
 | 추천 책 카드·선택 목록 | `neighbor.css` | `.neighbor-choice`, `.neighbor-gift` |
 | 친구 창(목록·받은/보낸 요청·친구 추가·삭제 확인)과 [친구] 버튼·노란 별 | `friends.js` | `friendsPanel`, `frListHtml`, `frAddHtml`, `frRecent`(최근 만난 사람), `loadFriends`, `friendAction`, `friendsButtonHtml` (결정 #107) |
 | 친구 창 줄·색 점·더보기 | `neighbor.css` | `.frrow`, `.frdot`, `.frmore` |

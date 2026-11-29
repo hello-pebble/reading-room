@@ -98,10 +98,12 @@ async function visitFriend(pid) {
 }
 
 // 책 꽂기: 서버가 받아들이면(한 집에 하나, 읽는 중·완독만) 아래 칸에 보인다
-async function serverPutRecommendation(n, book) {
+// letter: {letter, letterPage} 책갈피 편지(결정 #108) 또는 null
+async function serverPutRecommendation(n, book, letter) {
   try {
-    const r = await API.post('/neighbors/' + encodeURIComponent(n.pid) + '/recommendation', { bookId: book.id });
-    S.recommendations[n.id] = { from: 'me', book: bookFromRec(r.book), at: Date.now() };
+    const r = await API.post('/neighbors/' + encodeURIComponent(n.pid) + '/recommendation', { bookId: book.id, ...(letter || {}) });
+    S.recommendations[n.id] = { from: 'me', book: bookFromRec(r.book), at: Date.now(), letterPage: r.letterPage || null };
+    panelView.letterOpen = false;
     n.occupied = true;
     save();
     closePanel();
@@ -131,7 +133,7 @@ async function loadIncomingRecommendation() {
   try {
     const r = await API.get('/me/recommendation');
     if (!r) delete S.recommendations.me;
-    else S.recommendations.me = { from: r.fromNickname, book: bookFromRec(r.book), at: Date.parse(r.createdAt) };
+    else S.recommendations.me = { from: r.fromNickname, book: bookFromRec(r.book), at: Date.parse(r.createdAt), letterPage: r.letterPage || null };
     save();
     render();
     if (panelOpen === 'shelf') renderPanel();
@@ -148,6 +150,19 @@ async function serverConfirmRecommendation() {
     render();
     renderPanel();
     toast('추천받은 책을 확인했어요. 아래 칸을 비웠어요');
+  } catch (e) {
+    toast(e.message);
+    if (e.status === 404) loadIncomingRecommendation(); // 이미 확인된 추천이었다
+  }
+}
+// [나중에 읽을 책에 담기] (결정 #108): 서버가 내 책장에 잇고 확인까지 한다. 새 책과 이어진 편지를 다시 받는다
+async function serverShelveRecommendation() {
+  try {
+    await API.post('/me/recommendation/shelve');
+    delete S.recommendations.me;
+    save();
+    await loadBooks();
+    toast('나중에 읽을 책에 담았어요');
   } catch (e) {
     toast(e.message);
     if (e.status === 404) loadIncomingRecommendation(); // 이미 확인된 추천이었다

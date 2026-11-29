@@ -96,9 +96,10 @@ function fakeServer() {
       srv.pairs.push({ lo: Math.min(a.id, b.id), hi: Math.max(a.id, b.id), requester: a.id, status: 'PENDING', at: srv.now() });
     },
     // fromLabel 계정이 toLabel 계정의 집에 그 계정의 책을 꽂아 둔다
-    seedRecommendation(fromLabel, toLabel, bookTitle) {
+    // letter: {letter, page} 책갈피 편지(결정 #108)를 함께 끼운다
+    seedRecommendation(fromLabel, toLabel, bookTitle, letter) {
       const from = users[fromLabel], to = users[toLabel], bk = (from.books || []).find((b) => b.title === bookTitle);
-      srv.recs[to.id] = { id: ++seq, fromUid: from.id, book: bk, at: Date.now() + srv.skew };
+      srv.recs[to.id] = { id: ++seq, fromUid: from.id, book: bk, at: Date.now() + srv.skew, letter: letter ? letter.letter : null, letterPage: letter ? letter.page : null };
     },
     rooms: [], // 공유방 (오래된 것부터). parts[0]이 개설자
     // 그 계정이 개설자인 방을 미리 만들어 둔다. o: {kind, title, isbn, max, openAt, hours} (시각은 서버 시각 ms)
@@ -258,6 +259,13 @@ function fakeServer() {
         const title = String(body.title == null ? '' : body.title).trim();
         if (!title || title.length > 200) return res(400, { error: 'BAD_TITLE', message: '제목은 1~200자로 적어 주세요' });
         if (books.some((b) => b.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요' });
+        if (body.laterBookId != null) {
+          // 책장의 [소파에 올리기]: 내 나중에 읽을 책을 같은 id로 읽는 중으로 (결정 #108)
+          const lb = books.find((b) => b.id === body.laterBookId && b.status === 'LATER');
+          if (!lb) return res(404, { error: 'NOT_FOUND', message: '나중에 읽을 책을 찾을 수 없어요' });
+          Object.assign(lb, { status: 'READING', currentPage: 0, startedAt: new Date(srv.now()).toISOString(), totalPages: body.totalPages || lb.totalPages });
+          return res(201, bookView(lb));
+        }
         return res(201, bookView(mkBook(user, { ...body, title })));
       }
       // 스탠드 세션 (서버 시각 srv.now()를 기준으로, 3시간 규칙·1분 미만 버림만 흉내 낸다)
@@ -390,18 +398,46 @@ function fakeServer() {
           if (!bk) return res(404, { error: 'BOOK_NOT_FOUND', message: '책을 찾을 수 없어요' });
           if (bk.status !== 'READING' && bk.status !== 'DONE') return res(400, { error: 'BOOK_NOT_ELIGIBLE', message: '읽는 중이거나 다 읽은 책만 추천할 수 있어요' });
           if (rec) return res(409, { error: 'HOUSE_OCCUPIED', message: '아직 집 주인이 책을 확인하지 않았어요' });
-          const made = (srv.recs[house.id] = { id: ++seq, fromUid: user.id, book: bk, at: srv.now() });
-          return res(201, { id: made.id, fromNickname: '나', book: recBook(bk), createdAt: iso(made.at) });
+          // 책갈피 편지 (결정 #108): 둘 다 있거나 둘 다 없어야 한다
+          const letter = typeof body.letter === 'string' ? body.letter.trim() : null;
+          if (!!letter !== Number.isInteger(body.letterPage) || (letter && letter.length > 300))
+            return res(400, { error: 'BAD_LETTER', message: '편지와 열릴 쪽수를 함께 적어 주세요' });
+          const made = (srv.recs[house.id] = { id: ++seq, fromUid: user.id, book: bk, at: srv.now(), letter: letter || null, letterPage: letter ? body.letterPage : null });
+          return res(201, { id: made.id, fromNickname: '나', book: recBook(bk), createdAt: iso(made.at), letterPage: made.letterPage });
         }
       }
       if (method === 'GET' && path === '/me/recommendation') {
         const rec = srv.recs[user.id];
         if (!rec) return res(204);
-        return res(200, { id: rec.id, fromNickname: Object.values(users).find((u) => u.id === rec.fromUid).nickname, book: recBook(rec.book), createdAt: iso(rec.at) });
+        return res(200, { id: rec.id, fromNickname: Object.values(users).find((u) => u.id === rec.fromUid).nickname, book: recBook(rec.book), createdAt: iso(rec.at), letterPage: rec.letterPage });
       }
       if (method === 'POST' && path === '/me/recommendation/confirm') {
         if (!srv.recs[user.id]) return res(404, { error: 'NO_RECOMMENDATION', message: '확인할 추천이 없어요' });
         delete srv.recs[user.id];
+        return res(204);
+      }
+      // [나중에 읽을 책에 담기]: 같은 ISBN 책(포기 제외)에 잇거나 나중에 읽을 책을 만들고 확인까지 한다. 편지는 따로 남긴다 (결정 #108)
+      if (method === 'POST' && path === '/me/recommendation/shelve') {
+        const rec = srv.recs[user.id];
+        if (!rec) return res(404, { error: 'NO_RECOMMENDATION', message: '확인할 추천이 없어요' });
+        let bk = rec.book.isbn ? books.find((b) => b.isbn === rec.book.isbn && b.status !== 'DROPPED') : null;
+        const created = !bk;
+        if (created) bk = mkBook(user, { ...recBook(rec.book), totalPages: rec.book.totalPages, status: 'LATER' });
+        delete srv.recs[user.id];
+        if (rec.letter)
+          (srv.letters = srv.letters || []).push({ id: rec.id, toUid: user.id, bookId: bk.id, from: Object.values(users).find((u) => u.id === rec.fromUid).nickname, page: rec.letterPage, letter: rec.letter, opened: false, read: false });
+        return res(200, { bookId: bk.id, created });
+      }
+      // 내 책에 이어진 편지: 쪽수에 도착하면 열리고(한 번 열리면 계속), 열린 것만 내용을 준다
+      if (method === 'GET' && path === '/me/letters') {
+        const mine = (srv.letters || []).filter((l) => l.toUid === user.id && books.some((b) => b.id === l.bookId));
+        mine.forEach((l) => { if (books.find((b) => b.id === l.bookId).currentPage >= l.page) l.opened = true; });
+        return res(200, mine.map((l) => ({ id: l.id, bookId: l.bookId, fromNickname: l.from, page: l.page, sentPage: l.page, opened: l.opened, read: l.read, content: l.opened ? l.letter : null })));
+      }
+      if (method === 'POST' && (m = path.match(/^\/me\/letters\/(\d+)\/read$/))) {
+        const l = (srv.letters || []).find((x) => x.id === +m[1] && x.toUid === user.id && x.opened);
+        if (!l) return res(404, { error: 'LETTER_NOT_FOUND', message: '열린 편지를 찾을 수 없어요' });
+        l.read = true;
         return res(204);
       }
       // 모닥불 머문 시간 (들어갈 때 서버 시각을 적고, 나갈 때 1분 이상이면 끝난 기록으로 쳐서 읽은 시간·달력에 더한다)

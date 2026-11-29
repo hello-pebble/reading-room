@@ -42,6 +42,12 @@ public class BookService {
         Integer total = normTotal(b.totalPages());
         int cur = RequestJson.present(b.currentPage()) && b.currentPage().isNumber() ? (int) Math.max(0, Math.min(MAX_PAGES, b.currentPage().asLong())) : 0;
         try {
+            if (RequestJson.present(b.laterBookId())) { // 책장의 [소파에 올리기]: 내 나중에 읽을 책을 같은 id로(이어진 책갈피 편지가 따라온다, 결정 #108)
+                Record own = b.laterBookId().isIntegralNumber() ? bookRepository.findOwned(b.laterBookId().asLong(), userId) : null;
+                if (own == null || !"LATER".equals(own.get("status", String.class)))
+                    throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "나중에 읽을 책을 찾을 수 없어요");
+                return view(bookRepository.promoteLater(own.get("id", Long.class), total, cur, clock.instant().toString()));
+            }
             Record later = b.isbn() == null || b.isbn().isBlank() ? null : bookRepository.findLaterByIsbn(userId, b.isbn().trim());
             if (later != null)       // 공유방에서 가져와 "나중에 읽을 책"에 담긴 책이면 새로 만들지 않고 읽는 중으로 바꾼다(공유방 기록이 따라온다)
                 return view(bookRepository.promoteLater(later.get("id", Long.class), total, cur, clock.instant().toString()));

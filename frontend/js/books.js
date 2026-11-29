@@ -44,27 +44,80 @@ async function loadBooks() {
   save();
   render();
   if (panelOpen) renderPanel();
+  loadLetters(); // 따로 받는다: 실패해도 책장은 그대로 보인다
+}
+
+// 책갈피 편지 (결정 #108): 이웃이 추천 책에 끼운 "N쪽에 열리는" 쪽지. 열림·내용은 서버가 정하고, 열리기 전에는 내용이 오지 않는다.
+// 메모리에만 둔다(S·localStorage에 넣지 않는다): 서버가 기준이라 이관할 것도 없다.
+let LETTERS = [];
+async function loadLetters() {
+  if (!API.enabled || !API.token) return;
+  try {
+    LETTERS = (await API.get('/me/letters')) || [];
+  } catch (e) {
+    return; // 조용히 넘긴다: 다음 쪽수 저장·새로 고침 때 다시 받는다
+  }
+  render();
+  if (panelOpen) renderPanel();
+}
+const letterOf = (bookId) => LETTERS.find((l) => l.bookId === bookId) || null;
+const letterNew = () => API.enabled && LETTERS.some((l) => l.opened && !l.read);
+// 책 상세(소파·책장)의 편지 줄. 열린 편지를 처음 보이면 읽음으로 보내 노란 별을 끈다(이번 화면에는 별을 남긴다)
+function letterHtml(book) {
+  const l = book && API.enabled ? letterOf(book.id) : null;
+  if (!l) return '';
+  if (!l.opened)
+    return `<div class="letter"><b>📖 ${esc(l.fromNickname)}님의 책갈피 편지</b><p class="muted">${l.page}쪽에서 열려요 (지금 ${book.page || 0}쪽)</p></div>`;
+  if (!l.read && !l.sent) {
+    l.sent = true;
+    API.post('/me/letters/' + l.id + '/read')
+      .then(() => {
+        l.read = true;
+        render();
+      })
+      .catch(() => (l.sent = false));
+  }
+  return `<div class="letter"><b>📖 ${esc(l.fromNickname)}님이 ${l.sentPage}쪽에 끼워 둔 편지${l.read ? '' : ' <span class="vstar" aria-label="새 편지">✦</span>'}</b><p class="letter-text">${esc(l.content)}</p></div>`;
+}
+// 창문 소식 맨 위: 열렸는데 아직 안 읽은 편지
+function letterNewsHtml() {
+  const books = [S.reading, ...S.finished, ...S.dropped, ...S.later].filter(Boolean);
+  return LETTERS.filter((l) => l.opened && !l.read)
+    .map((l) => {
+      const b = books.find((x) => x.id === l.bookId);
+      return b
+        ? `<div class="card"><b>책갈피 편지가 열렸어요 <span class="vstar">✦</span></b><div class="row"><span class="grow">『${esc(b.title)}』 · ${esc(l.fromNickname)}님</span><button data-act="letterOpen" data-id="${b.id}">읽기</button></div></div>`
+        : '';
+    })
+    .join('');
 }
 
 // 소파에 책 올리기 (제목·저자 확인은 roomAction이 이미 했다)
-async function serverAddBook(title, author, totalPages) {
+// later: 책장의 [소파에 올리기]로 올리는 나중에 읽을 책. 서버가 같은 책(id)을 읽는 중으로 바꿔 이어진 책갈피 편지가 따라온다 (결정 #108)
+async function serverAddBook(title, author, totalPages, later) {
   if (BOOK_BUSY.add) return;
   BOOK_BUSY.add = true;
   try {
     const b = await API.post('/books', {
       title,
       author,
-      isbn: panelView.isbn || undefined,
-      coverUrl: panelView.cover || undefined,
+      isbn: (later ? later.isbn : panelView.isbn) || undefined,
+      coverUrl: (later ? later.cover : panelView.cover) || undefined,
       totalPages: totalPages || undefined,
       currentPage: 0,
+      laterBookId: later ? later.id : undefined,
     });
     S.reading = bookFromServer(b, []);
+    if (later) {
+      S.reading.rooms = later.rooms || [];
+      S.later = S.later.filter((x) => x.id !== later.id);
+    }
     panelView = {};
     if (S.onboard === 1) S.onboard = 2;
     save();
     render();
-    renderPanel();
+    if (later) closePanel();
+    else renderPanel();
     toast('소파에 『' + title + '』' + eulReul(title) + ' 올렸어요');
   } catch (e) {
     toast(e.message);
@@ -90,6 +143,7 @@ async function flushBookSave() {
   if (p.currentPage != null) body.currentPage = p.currentPage;
   try {
     await API.patch('/books/' + p.id, body);
+    loadLetters(); // 쪽수가 올라 책갈피 편지가 열렸을 수 있다
   } catch (e) {
     toast(e.message);
     return false; // 책장 백업은 저장에 실패하면 내려받지 않는다 (account.js)
@@ -116,6 +170,7 @@ async function serverAddNote(content, page) {
     save();
     render();
     renderPanel();
+    if (raised) loadLetters();
   } catch (e) {
     toast(e.message);
   } finally {

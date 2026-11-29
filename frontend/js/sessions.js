@@ -116,6 +116,7 @@ function serverStop(by, form) {
     }
     sesClosed(res);
     sesRefresh();
+    if (res.endPage != null) loadLetters(); // 끝 쪽이 올라 책갈피 편지가 열렸을 수 있다 (books.js)
   });
 }
 const serverStopSave = () => {

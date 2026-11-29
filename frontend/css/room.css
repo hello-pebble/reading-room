@@ -152,6 +152,22 @@
   border-color: var(--warm);
   font-style: italic;
 }
+/* 책갈피 편지 (결정 #108): 책 사이에 끼운 쪽지처럼. 길 수 있는 내용이라 .card가 아닌 메모와 같은 흐름에 둔다 */
+.letter {
+  margin: 10px 0;
+  padding: 10px 12px;
+  background: #fffdf6;
+  border: 1px dashed var(--line);
+  border-left: 4px solid var(--warm);
+  border-radius: 0 10px 10px 0;
+}
+.letter p {
+  margin: 4px 0 0;
+}
+.letter-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .note .meta {
   font-size: 12px;
   color: var(--muted);

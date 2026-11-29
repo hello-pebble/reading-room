@@ -45,6 +45,7 @@ function sofaPanel() {
   <div class="row"><input id="pg" type="number" min="0" inputmode="numeric" placeholder="현재 쪽" value="${r.page == null ? '' : r.page}" style="width:96px"><span class="muted">/</span><input id="tp" type="number" min="1" inputmode="numeric" placeholder="전체 쪽" value="${r.totalPages || ''}" style="width:96px"><span class="muted">쪽</span><b id="pv" class="grow" style="font-weight:normal;font-size:24px;text-align:right">${r.totalPages ? r.progress + '%' : ''}</b></div>
   <div class="progress" style="margin:8px 0 4px"><i style="width:${r.progress || 0}%"></i></div>
   <div class="muted" id="pgHint">${pgHint(r)}</div></div>
+  ${letterHtml(r)}
   <label>오늘 읽은 부분 남기기</label>
   <div class="seg"><button data-act="type" data-t="MEMO" class="${type === 'MEMO' ? 'on' : ''}">메모</button><button data-act="type" data-t="QUOTE" class="${type === 'QUOTE' ? 'on' : ''}">인용구</button></div>
   <textarea id="nc" style="margin-top:8px" placeholder="${type === 'QUOTE' ? '마음에 남은 문장을 그대로 적어요' : '읽으면서 든 생각을 적어요'}">${esc(panelView.draft || '')}</textarea>
@@ -171,6 +172,7 @@ function shelfPanel() {
       head('책장') +
       `<button class="ghost" data-act="back" style="padding:4px 0">← 목록</button>
    <div class="row" style="margin-top:6px">${bthumb(b)}<div><b>『${esc(b.title)}』</b><div class="muted">${esc(b.author)} · ${later ? '나중에 읽을 책' : v.drop ? '포기' : shortDate(b.finishedAt) + ' 완독'}</div>${!later && minOfBook(b.id) > 0 ? `<div class="muted">⏱ 읽은 시간 ${fmtMin(minOfBook(b.id))} · 기록 ${S.sessions.filter((x) => x.bookId === b.id).length}번</div>` : ''}</div></div>
+   ${letterHtml(b)}
    ${later ? `<button class="primary" data-act="laterToSofa" data-id="${b.id}" style="width:100%;margin-top:8px">소파에 올리기</button>` : ''}
    <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`
     );
@@ -268,6 +270,7 @@ function windowPanel() {
     head('창문') +
     `<div class="muted" style="margin:0 0 8px">오늘 창밖은 ${sc.season} ${sc.weather}이에요.</div>` +
     friendsButtonHtml() + // 서버 연결 모드에서만 (결정 #107)
+    letterNewsHtml() + // 열렸는데 안 읽은 책갈피 편지 (결정 #108, books.js)
     S.news
       .filter((n) => !n.locked) // 남의 방은 창문 소식에 넣지 않는다 (결정 #97)
       .map((n) => {

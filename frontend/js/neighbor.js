@@ -76,8 +76,19 @@ function openNeighbor(f) {
   walkTo(2, 1.1);
 }
 function giftCard(g) {
-  return `<div class="neighbor-gift">${bthumb(g.book)}<div><b>『${esc(g.book.title)}』</b><p class="muted">${esc(g.book.author || '')}</p></div></div>`;
+  return (
+    `<div class="neighbor-gift">${bthumb(g.book)}<div><b>『${esc(g.book.title)}』</b><p class="muted">${esc(g.book.author || '')}</p></div></div>` +
+    (g.letterPage ? `<p class="muted">📖 ${g.letterPage}쪽에 열리는 책갈피 편지가 끼워져 있어요</p>` : '')
+  );
 }
+// 책갈피 편지 상자 (결정 #108, 서버 연결 모드만): 비워 두면 편지 없이 꽂는다. 아래 [책 꽂기]가 이 칸을 함께 보낸다
+const letterBoxHtml = () =>
+  API.enabled
+    ? `<details class="letter-box"${panelView.letterOpen ? ' open' : ''}><summary>책갈피 편지 끼우기 (선택)</summary>
+       <p class="muted">친구가 이 쪽까지 읽으면 열려요. 그 전에는 쪽수만 보여요. 보낸 뒤에는 고칠 수 없어요.</p>
+       <div class="row"><input id="lpPage" type="number" min="1" inputmode="numeric" placeholder="열릴 쪽" style="width:96px"><span class="muted">쪽에 도착하면</span></div>
+       <textarea id="lpText" maxlength="300" placeholder="그 쪽을 읽은 친구에게 남길 말 (300자까지)" style="margin-top:6px"></textarea></details>`
+    : '';
 function neighborShelfPanel() {
   const n = neighborNow();
   if (!n) return head('이웃집');
@@ -99,6 +110,7 @@ function neighborShelfPanel() {
   return (
     head(esc(n.name) + '의 책장') +
     `<p>추천하고 싶은 책을 아래 칸에 꽂아 두세요. 집 주인에게 내 닉네임이 함께 보여요.</p><p class="muted">읽는 중이거나 다 읽은 책만 추천할 수 있어요. 한 집에 확인 전까지 한 권만 둘 수 있어요.</p>` +
+    (books.length ? letterBoxHtml() : '') +
     (books.length
       ? books
           .map(
@@ -122,7 +134,16 @@ function putRecommendation(key) {
     return false;
   }
   if (API.enabled) {
-    serverPutRecommendation(n, chosen.book); // 서버가 받아들이면 아래 칸에 보인다
+    const pg = document.getElementById('lpPage'),
+      tx = document.getElementById('lpText');
+    const page = pg && pg.value.trim() ? Math.round(+pg.value) : null,
+      text = tx ? tx.value.trim() : '';
+    if (!!text !== (page != null)) {
+      panelView.letterOpen = true;
+      toast('편지와 열릴 쪽수를 함께 적어 주세요');
+      return true;
+    }
+    serverPutRecommendation(n, chosen.book, text ? { letter: text, letterPage: page } : null); // 서버가 받아들이면 아래 칸에 보인다
     return true;
   }
   const b = chosen.book;
@@ -141,12 +162,23 @@ function putRecommendation(key) {
 function incomingGiftHtml() {
   const g = S.recommendations.me;
   return g
-    ? `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b>${giftCard(g)}<button data-act="giftRead" data-house="me">확인했어요</button></div>`
+    ? `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b>${giftCard(g)}` +
+        (API.enabled
+          ? // [나중에 읽을 책에 담기]는 내 책장에 잇고 확인까지 한 번에(결정 #108). 편지는 담아야 열 수 있다
+            `<button class="primary" data-act="giftShelve" style="width:100%">나중에 읽을 책에 담기</button>` +
+            (g.letterPage ? '<p class="muted">담지 않고 확인하면 편지를 열 수 없어요.</p>' : '') +
+            '<button data-act="giftRead" data-house="me" style="width:100%;margin-top:6px">확인했어요</button>'
+          : '<button data-act="giftRead" data-house="me">확인했어요</button>') +
+        '</div>'
     : '';
 }
 function neighborAction(act, b) {
   if (act === 'giftPut') {
     putRecommendation(b.dataset.key);
+    return true;
+  }
+  if (act === 'giftShelve') {
+    serverShelveRecommendation(); // neighbor-server.js
     return true;
   }
   if (act === 'giftOwner') {

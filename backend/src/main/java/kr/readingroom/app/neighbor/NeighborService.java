@@ -3,16 +3,22 @@ package kr.readingroom.app.neighbor;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import kr.readingroom.app.book.BookRepository;
 import kr.readingroom.app.common.ApiException;
 import kr.readingroom.app.common.Db;
 import kr.readingroom.app.common.PublicId;
 import kr.readingroom.app.common.RequestJson;
 import kr.readingroom.app.friend.FriendRepository;
 import kr.readingroom.app.neighbor.dto.HouseResponse;
+import kr.readingroom.app.neighbor.dto.LetterResponse;
 import kr.readingroom.app.neighbor.dto.RecommendRequest;
 import kr.readingroom.app.neighbor.dto.RecommendationResponse;
 import kr.readingroom.app.neighbor.dto.RecommendedBook;
+import kr.readingroom.app.neighbor.dto.ShelveResponse;
+import kr.readingroom.app.room.RoomArchiveRepository;
 import org.jooq.Record;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,13 +33,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class NeighborService {
     /** 추천할 수 있는 책 상태: 지금 읽는 책, 완독한 책. 포기·나중에 읽을 책은 제외한다 */
     private static final Set<String> ELIGIBLE = Set.of("READING", "DONE");
+    /** 책갈피 편지 길이(광장 대화와 같다, 결정 #108) */
+    static final int LETTER_MAX = 300;
     private final NeighborRepository neighbors;
     private final FriendRepository friends;
+    private final RoomArchiveRepository archives;
+    private final BookRepository books;
     private final Clock clock;
 
-    public NeighborService(NeighborRepository neighbors, FriendRepository friends, Clock clock) {
+    public NeighborService(NeighborRepository neighbors, FriendRepository friends, RoomArchiveRepository archives, BookRepository books, Clock clock) {
         this.neighbors = neighbors;
         this.friends = friends;
+        this.archives = archives;
+        this.books = books;
         this.clock = clock;
     }
 
@@ -54,8 +66,13 @@ public class NeighborService {
         if (book == null) throw new ApiException(HttpStatus.NOT_FOUND, "BOOK_NOT_FOUND", "내 책을 찾을 수 없어요");
         if (!ELIGIBLE.contains(book.get("status", String.class)))
             throw new ApiException(HttpStatus.BAD_REQUEST, "BOOK_NOT_ELIGIBLE", "읽는 중이거나 다 읽은 책만 추천할 수 있어요");
+        Integer total = book.get("total_pages", Integer.class);
+        String letter = letter(body.letter());
+        Integer letterPage = letterPage(body.letterPage(), total);
+        if ((letter == null) != (letterPage == null))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_LETTER", "편지와 열릴 쪽수를 함께 적어 주세요");
         Long saved = neighbors.insert(house.get("id", Long.class), userId, book.get("isbn", String.class), book.get("title", String.class),
-                book.get("author", String.class), book.get("cover_url", String.class), clock.instant());
+                book.get("author", String.class), book.get("cover_url", String.class), total, letter, letterPage, clock.instant());
         if (saved == null) throw new ApiException(HttpStatus.CONFLICT, "HOUSE_OCCUPIED", "아직 집 주인이 책을 확인하지 않았어요");
         return view(neighbors.findOpen(house.get("id", Long.class)));
     }
@@ -71,6 +88,72 @@ public class NeighborService {
     public void confirm(long userId) {
         if (neighbors.confirm(userId, clock.instant()) == 0)
             throw new ApiException(HttpStatus.NOT_FOUND, "NO_RECOMMENDATION", "확인할 추천이 없어요");
+    }
+
+    /**
+     * [나중에 읽을 책에 담기] (결정 #108): 받은 추천을 내 책에 잇고 확인까지 한 번에 한다(칸이 빈다).
+     * 같은 ISBN의 읽는 중·완독 책이 있으면 그 책, 포기한 책뿐이면 같은 ISBN의 나중에 읽을 책, 없으면 나중에 읽을 책을 새로 만든다.
+     * 친구 여부는 보지 않는다(받은 추천은 친구를 지워도 남는다, #107).
+     */
+    @Transactional
+    public ShelveResponse shelve(long userId) {
+        Record rec = neighbors.lockOpen(userId);
+        if (rec == null) throw new ApiException(HttpStatus.NOT_FOUND, "NO_RECOMMENDATION", "확인할 추천이 없어요");
+        String isbn = rec.get("isbn", String.class);
+        Long target = null;
+        if (isbn != null && !isbn.isBlank()) {
+            Record mine = archives.myBookByIsbn(userId, isbn);
+            if (mine != null && !"DROPPED".equals(mine.get("status", String.class))) target = mine.get("id", Long.class);
+            else if (mine != null) {           // 포기한 책에 묶이면 다시 읽어도 열리지 않는다
+                Record later = books.findLaterByIsbn(userId, isbn);
+                if (later != null) target = later.get("id", Long.class);
+            }
+        }
+        boolean created = target == null;
+        if (created)
+            target = archives.insertLaterBook(userId, isbn, rec.get("title", String.class), rec.get("author", String.class),
+                    rec.get("cover_url", String.class), rec.get("letter_total_pages", Integer.class)).get("id", Long.class);
+        neighbors.shelve(rec.get("id", Long.class), target, clock.instant());
+        return new ShelveResponse(target, created);
+    }
+
+    /** 내 책에 이어진 편지들. 쪽수에 도착한 편지는 여기서 처음 열린 것으로 기록하고(한 번 열리면 계속 열림), 열린 것만 내용을 준다 */
+    @Transactional
+    public List<LetterResponse> letters(long userId) {
+        neighbors.openReached(userId, clock.instant());
+        List<LetterResponse> out = new ArrayList<>();
+        for (Record r : neighbors.letters(userId)) {
+            boolean opened = r.get("letter_opened_at") != null;
+            out.add(new LetterResponse(r.get("id", Long.class), r.get("book_id", Long.class), r.get("from_nickname", String.class),
+                    r.get("page", Integer.class), r.get("letter_page", Integer.class), opened, r.get("letter_read_at") != null,
+                    opened ? r.get("letter", String.class) : null));
+        }
+        return out;
+    }
+
+    /** 열린 내 편지를 읽음으로(노란 별 끄기). 남의 편지·잠긴 편지는 구별 없이 404 */
+    @Transactional
+    public void readLetter(long userId, long id) {
+        if (neighbors.markRead(id, userId, clock.instant()) == 0)
+            throw new ApiException(HttpStatus.NOT_FOUND, "LETTER_NOT_FOUND", "열린 편지를 찾을 수 없어요");
+    }
+
+    /** 편지: 없으면 null. 앞뒤 공백을 뺀 1~300자(코드 포인트, DB와 같은 셈) */
+    private static String letter(JsonNode v) {
+        if (!RequestJson.present(v)) return null;
+        String s = v.isTextual() ? v.asText().strip() : null;
+        if (s == null || s.isEmpty() || s.codePointCount(0, s.length()) > LETTER_MAX)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_LETTER", "편지는 1~300자로 적어 주세요");
+        return s;
+    }
+
+    /** 열릴 쪽수: 없으면 null. 1~보낸 책 전체 쪽수(없으면 9999) */
+    private static Integer letterPage(JsonNode v, Integer total) {
+        if (!RequestJson.present(v)) return null;
+        int max = total == null ? 9999 : total;
+        if (!v.isIntegralNumber() || v.asLong() < 1 || v.asLong() > max)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_LETTER_PAGE", "열릴 쪽수는 1~" + max + "쪽으로 적어 주세요");
+        return v.asInt();
     }
 
     /**
@@ -101,6 +184,6 @@ public class NeighborService {
 
     private static RecommendationResponse view(Record r) {
         Instant at = Db.instant(r, "created_at");
-        return new RecommendationResponse(r.get("id", Long.class), r.get("from_nickname", String.class), book(r), at);
+        return new RecommendationResponse(r.get("id", Long.class), r.get("from_nickname", String.class), book(r), at, r.get("letter_page", Integer.class));
     }
 }

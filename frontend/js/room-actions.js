@@ -137,6 +137,12 @@ function roomAction(act, b) {
       toast('소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요');
       return true;
     }
+    if (API.enabled) {
+      // 서버의 같은 책을 읽는 중으로 바꾼다(책갈피 편지·공유방 기록이 따라온다, 결정 #108)
+      const lb = S.later[i];
+      serverAddBook(lb.title, lb.author, lb.totalPages, lb);
+      return true;
+    }
     const lb = S.later.splice(i, 1)[0];
     S.reading = {
       id: Date.now(),
@@ -425,6 +431,15 @@ function roomAction(act, b) {
   }
   if (act === 'list') {
     panelView = { list: b.dataset.t };
+    renderPanel();
+    return true;
+  }
+  if (act === 'letterOpen') {
+    // 창문 소식의 [읽기]: 그 책 상세로 간다(소파 책이면 소파 창). 상세가 편지를 보이며 읽음으로 보낸다 (결정 #108)
+    const id = +b.dataset.id;
+    if (S.reading && S.reading.id === id) return openF('sofa'), true;
+    openF('shelf');
+    panelView = { book: id, drop: S.dropped.some((x) => x.id === id), list: S.later.some((x) => x.id === id) ? 'later' : undefined };
     renderPanel();
     return true;
   }

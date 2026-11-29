@@ -90,7 +90,7 @@
 
 | 테이블 | 컬럼 | 수명 |
 |---|---|---|
-| `neighbor_recommendation` | id, to_user(집 주인), from_user, isbn, title, author, cover_url, created_at, confirmed_at | 확인해도 행은 남긴다(`confirmed_at` 기록). 받는 사람·보낸 사람이 탈퇴하면 함께 삭제. **집마다 `confirmed_at`이 없는 행은 한 개**(부분 유니크 인덱스 `to_user WHERE confirmed_at IS NULL`). DB도 자기 집 추천 금지(`from_user <> to_user`)·제목 비움 금지·`confirmed_at >= created_at`를 지킨다. 책 정보는 추천할 때 복사한 값이라 원본 책을 바꾸거나 지워도 영향이 없다(메모·평점·진행률은 복사하지 않는다) |
+| `neighbor_recommendation` | id, to_user(집 주인), from_user, isbn, title, author, cover_url, created_at, confirmed_at, letter(책갈피 편지 1~300자)·letter_page(열릴 쪽)·letter_total_pages(보낸 책 전체 쪽수, 편지가 없어도)·recipient_book_id(담기로 이은 받은 사람 책)·letter_opened_at·letter_read_at (V22, 결정 #108) | 확인해도 행은 남긴다(`confirmed_at` 기록). 받는 사람·보낸 사람이 탈퇴하면 함께 삭제. **집마다 `confirmed_at`이 없는 행은 한 개**(부분 유니크 인덱스 `to_user WHERE confirmed_at IS NULL`). DB도 자기 집 추천 금지(`from_user <> to_user`)·제목 비움 금지·`confirmed_at >= created_at`를 지킨다. 책 정보는 추천할 때 복사한 값이라 원본 책을 바꾸거나 지워도 영향이 없다(메모·평점·진행률은 복사하지 않는다) |
 
 ### 친구 (결정 #107)
 
@@ -160,7 +160,7 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
-| POST | `/books` | 소파에 올리기 (`READING`) |
+| POST | `/books` | 소파에 올리기 (`READING`). 선택 `laterBookId`: 내 나중에 읽을 책을 같은 id로 읽는 중으로(책장의 [소파에 올리기], 결정 #108). 없는 책·남의 책·나중에 읽을 책이 아니면 404 `NOT_FOUND`, 소파가 차 있으면 기존 409 `ALREADY_READING` |
 | PATCH | `/books/{id}` | 현재 쪽(`currentPage`), 전체 쪽(`totalPages`). 퍼센트는 서버·클라이언트가 계산 |
 | GET | `/books/search?q=` | 제목·저자·ISBN(10·13자리)·ISBN이 든 링크로 검색 → `[{title, author, totalPages, isbn, coverUrl}]` (최대 10개, 중복 ISBN 제거). 서버가 **제목 검색은 카카오 책 검색을 먼저**(키 `KAKAO_REST_KEY`가 있을 때, 쪽수는 없어 `null`), 없거나 실패·빈 결과면 국립중앙도서관 ISBN 서지정보 API(`SearchApi.do`, 제목 → 없으면 저자 순, ISBN은 정확히)를 호출한다(결정 #83). ISBN·링크·저자 검색은 국립중앙도서관만 쓴다. 카카오 결과는 검색어가 든 제목만 뒤로 보내고(같은 제목·시작하는 제목은 카카오 순서 유지), ISBN이 없거나 ISBN이 아닌 코드인 항목은 뒤로 보낸다. 제목 검색은 50개를 받아 같은 제목 → 검색어로 시작 → 검색어 포함 → 나머지(API 순서) 순으로 정렬해 10개를 주고, `author`의 역할 머리말(`저자 :`·`지은이:`)은 뗀다(결정 #82, 실제 응답 확인). 쪽수는 1~9999만 쓰고 없으면 `null`. 검색어가 비면·ISBN이 틀리면 400, 키가 없으면 503 `SEARCH_UNAVAILABLE`, 외부 실패면 502 `SEARCH_FAILED`. 인증키는 서버 환경변수 `NL_CERT_KEY`에만 둔다 (결정 #56). 로그인 없이 열려 있고, 대신 **IP당 1분에 30번**(`SEARCH_PER_MINUTE_PER_IP`)까지만 받는다. 넘으면 429 `TOO_MANY_REQUESTS`(검색어가 비었어도 한도를 채운 IP는 429가 먼저, 결정 #88). 메모리에만 세므로 서버를 다시 켜면 비워지고 서버가 여러 대면 대마다 센다. 화면 주소는 `CORS_ORIGINS`로 허용한다 |
 | GET | `/books?status=` · `/books/{id}` | 내 책 목록(상태별)·한 권. 남의 책은 404 |
@@ -243,8 +243,12 @@
 |---|---|---|
 | GET | `/neighbors/{publicId}` | 이웃집 방문. **친구가 아니면 403 `FRIEND_REQUIRED`**(결정 #107, 없는 번호 404·내 집 400 검사 뒤). 응답 `{publicId, nickname, occupied, mine, book}`. `occupied`는 아래 칸에 확인 전 추천이 있는지, `book`은 그 추천을 **내가** 꽂았을 때(`mine`)만 내려가고 남이 꽂은 책은 알려 주지 않는다. 없는 번호는 404(`HOUSE_NOT_FOUND`), 내 집은 400(`OWN_HOUSE`) |
 | POST | `/neighbors/{publicId}/recommendation` | 내 책 한 권을 그 집에 꽂는다. **친구가 아니면 403 `FRIEND_REQUIRED`**(결정 #107). 친구 행을 `FOR SHARE`로 잡은 채 넣어 친구 삭제와 순서가 정해진다(삭제가 먼저 끝났으면 403, 추천이 먼저면 남는다). body `{bookId}`(정수, 아니면 400 `BAD_BOOK_ID`). 201과 `{id, fromNickname(나), book:{isbn,title,author,coverUrl}, createdAt}`. 내 책이 아니거나 없으면 404(`BOOK_NOT_FOUND`), **읽는 중(`READING`)·완독(`DONE`)이 아니면 400(`BOOK_NOT_ELIGIBLE`)** — 꽂는 순간의 상태로 다시 검사한다. 그 집에 확인 전 추천이 있으면 409(`HOUSE_OCCUPIED`, 덮어쓰지 않는다). 동시에 여러 명이 꽂아도 한 명만 201이다. 내 책과 기록은 바꾸지 않는다 |
+| | (책갈피 편지, 결정 #108) | 위 추천 body에 선택 `letter`(앞뒤 공백을 뺀 1~300자)·`letterPage`(1~보낸 책 전체 쪽, 없으면 9999)를 함께 보낸다. 하나만 있거나 길이가 틀리면 400 `BAD_LETTER`, 쪽이 범위 밖이면 400 `BAD_LETTER_PAGE`. 응답·`GET /me/recommendation`에는 `letterPage`만 있고 **내용은 없다** |
 | GET | `/me/recommendation` | 내 집에 도착한 확인 전 추천(친구를 지워도 남는다, #107) `{id, fromNickname, book, createdAt}`. 없으면 204. **보낸 사람은 닉네임(`fromNickname`, 보여 줄 때의 현재 닉네임)으로 밝힌다.** 공개 번호·내부 id는 내려주지 않는다 |
 | POST | `/me/recommendation/confirm` | 집 주인이 [확인했어요]. 204. 확인할 추천이 없으면 404(`NO_RECOMMENDATION`). 경로가 내 집이라 집 주인 본인만 확인할 수 있다. 확인만으로 내 책장에 책을 더하지 않고, 칸이 비어 다시 추천받을 수 있다 |
+| POST | `/me/recommendation/shelve` | **[나중에 읽을 책에 담기]**(결정 #108). 받은 추천을 내 책에 잇고 확인까지 한 번에(칸이 빈다). 같은 ISBN의 읽는 중·완독 책 → 포기한 책뿐이면 같은 ISBN의 나중에 읽을 책 → 없으면 새 나중에 읽을 책(보낸 책 전체 쪽수). 200 `{bookId, created}`. 확인할 추천이 없으면 404 `NO_RECOMMENDATION`. 친구 여부는 보지 않는다 |
+| GET | `/me/letters` | 내 책에 이어진 책갈피 편지 `[{id, bookId, fromNickname, page(내 책 기준 열리는 쪽, 판본이 다르면 비율 올림), sentPage, opened, read, content(열렸을 때만)}]`. 이 요청이 현재 쪽에 도착한 편지를 처음 열린 것으로 기록한다(한 번 열리면 계속 열림). 보낸 사람에게 열림을 알리는 경로는 없다 |
+| POST | `/me/letters/{id}/read` | 열린 내 편지를 읽음으로(창문 노란 별 끄기). 204. 남의 편지·잠긴 편지는 구별 없이 404 `LETTER_NOT_FOUND` |
 
 ### 친구 API (결정 #107)
 

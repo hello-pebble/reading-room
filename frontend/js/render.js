@@ -37,7 +37,7 @@ function render() {
   const sitting = isSit();
   const onboardDim = (f) => (S.onboard === 1 ? f !== 'sofa' : S.onboard === 2 ? f !== 'lamp' : false);
   const winNew =
-    S.news.some((n) => n.kind === 'CLOSED' && !n.done && !rcEmpty(n) && !S.newsSeen[n.id]) || S.news.some(rcUnread) || frHasNew(); // 받은 친구 요청도 노란 별(결정 #107). 가구는 움직이지 않고, 신규 알림은 노란 별로만 알린다. 참여 중인 방의 안 읽은 글도 별 (RC-16)
+    S.news.some((n) => n.kind === 'CLOSED' && !n.done && !rcEmpty(n) && !S.newsSeen[n.id]) || S.news.some(rcUnread) || frHasNew() || letterNew(); // 받은 친구 요청(결정 #107)·열린 책갈피 편지(#108)도 노란 별. 가구는 움직이지 않고, 신규 알림은 노란 별로만 알린다. 참여 중인 방의 안 읽은 글도 별 (RC-16)
   const openRooms = S.news.filter((n) => n.kind === 'OPEN').length;
   const visiting = VIEW === 'neighbor',
     gift = currentGift();

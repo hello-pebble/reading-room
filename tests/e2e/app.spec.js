@@ -356,12 +356,17 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
     ...['list', 'received', 'sent', 'add'].map((t) => ['친구 창 ' + t, "FR.list=[0,1,2].map(i=>({publicId:'00000000-0000-4000-8000-00000000000'+i,nickname:'다섯글자'+i,avatar:{color:'#cfe4fb'}}));FR.received=[{publicId:'00000000-0000-4000-8000-000000000009',nickname:'요청한사람',avatar:{}}];FR.sent=FR.received;FR.err=false;panelOpen='friends';panelView={tab:'" + t + "'};renderPanel();backdrop.classList.add('open');document.querySelectorAll('.frmore').forEach(d=>d.open=true)"]),
     ['친구 삭제 확인', "FR.list=[0,1,2].map(i=>({publicId:'00000000-0000-4000-8000-00000000000'+i,nickname:'다섯글자'+i,avatar:{color:'#cfe4fb'}}));FR.received=[{publicId:'00000000-0000-4000-8000-000000000009',nickname:'요청한사람',avatar:{}}];FR.sent=FR.received;FR.err=false;panelOpen='friends';panelView={tab:'list',del:FR.list[0].publicId};renderPanel();backdrop.classList.add('open')"],
     ['친구 찾기 결과', "FR.list=[0,1,2].map(i=>({publicId:'00000000-0000-4000-8000-00000000000'+i,nickname:'다섯글자'+i,avatar:{color:'#cfe4fb'}}));FR.received=[{publicId:'00000000-0000-4000-8000-000000000009',nickname:'요청한사람',avatar:{}}];FR.sent=FR.received;FR.err=false;panelOpen='friends';panelView={tab:'add',q:'x',found:{publicId:'00000000-0000-4000-8000-000000000010',nickname:'찾은사람',avatar:{},relation:'NONE'}};renderPanel();backdrop.classList.add('open')"],
+    // 책갈피 편지 (결정 #108): 서버 연결 모드 화면이라 잠깐 서버 모드로 두고 창 모양만 본다 (긴 제목·긴 닉네임·300자 편지)
+    ['책갈피 편지 받은 카드', "Object.defineProperty(API,'enabled',{get:()=>true,configurable:true});S.recommendations.me={from:'다섯글자다',book:{title:'아주 긴 제목의 책이 여기에 꽂혀 있어요 정말로 길어요',author:'저자',cover:'',isbn:''},at:Date.now(),letterPage:120};openF('shelf')"],
+    ['책갈피 편지 소파(잠김)', "Object.defineProperty(API,'enabled',{get:()=>true,configurable:true});S.reading=S.reading||{id:9,title:'아주 긴 제목의 책이 소파에 올라 있어요',author:'저자',cover:'',isbn:'',totalPages:300,page:12,progress:4,notes:[],rooms:[],startedAt:today()};LETTERS=[{id:1,bookId:S.reading.id,fromNickname:'다섯글자다',page:1200,sentPage:1240,opened:false,read:false,content:null}];openF('sofa')"],
+    ['책갈피 편지 소파(열림)', "Object.defineProperty(API,'enabled',{get:()=>true,configurable:true});S.reading=S.reading||{id:9,title:'아주 긴 제목의 책이 소파에 올라 있어요',author:'저자',cover:'',isbn:'',totalPages:300,page:12,progress:4,notes:[],rooms:[],startedAt:today()};LETTERS=[{id:1,bookId:S.reading.id,fromNickname:'다섯글자다',page:120,sentPage:124,opened:true,read:true,content:'가나다라마바사아자차카타파하'.repeat(22)}];openF('sofa')"],
   ]) {
     await closeAll();
     await page.evaluate(js);
     await page.waitForTimeout(300);
     (await audit()).forEach(i => found.push(n + ': ' + i));
   }
+  await page.evaluate(() => { Object.defineProperty(API, 'enabled', { get: () => false, configurable: true }); LETTERS = []; delete S.recommendations.me; });
   await closeAll();
   await page.evaluate(() => enterVillage());
   await page.waitForFunction('VIEW==="village"');

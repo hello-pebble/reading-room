@@ -869,7 +869,7 @@ test('로그아웃: 서버에 알리고 토큰을 지운 뒤 로그인 창으로
   await settle();
   a.click('#logoutBtn');
   await settle();
-  assert.deepEqual(srv.calls.map((c) => c.path).filter((p) => !/^\/(books|sessions|me\/reading-time|me\/calendar|me\/recommendation|plaza|rooms|friends)/.test(p)), ['/me', '/auth/logout']);
+  assert.deepEqual(srv.calls.map((c) => c.path).filter((p) => !/^\/(books|sessions|me\/reading-time|me\/calendar|me\/recommendation|me\/letters|plaza|rooms|friends)/.test(p)), ['/me', '/auth/logout']);
   assert.equal(srv.tokens[token], undefined, '서버의 토큰도 사라져요');
   assert.equal(a.w.localStorage.getItem(TOKEN), null);
   assert.equal(a.ev('panelOpen'), 'login');
@@ -2101,6 +2101,71 @@ test('서버 이웃집 방문: 이미 다른 이웃의 책이 꽂힌 집은 새�
   await visit(a, i);
   assert.equal(a.ev('VIEW'), 'village');
   assert.match(text(a, 'toast'), /그 집을 찾을 수 없어요/);
+  fin(a);
+});
+
+// ---- 쪽수 책갈피 편지 (결정 #108) ----
+test('책갈피 편지 보내기: 편지 상자의 쪽수·내용이 [책 꽂기]와 함께 가고, 한쪽만 적으면 보내지 않는다', async () => {
+  const { srv, a } = await nbApp();
+  await toVillage(a);
+  await visit(a, houseOf(a, '밥'));
+  a.ev(`openNeighbor('shelf')`);
+  assert.ok(a.doc.querySelector('#panel details.letter-box'), '편지 상자는 접힌 채 있다');
+  val(a, 'lpText', '그 장면!');
+  a.click('#panel [data-act=giftPut][data-key=reading]');
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/recommendation$/).length, 0, '쪽수 없이 편지만 적으면 보내지 않는다');
+  assert.match(text(a, 'toast'), /함께 적어 주세요/);
+  val(a, 'lpPage', '120');
+  a.click('#panel [data-act=giftPut][data-key=reading]');
+  await settle();
+  const c = calls(srv, 'POST', /\/recommendation$/);
+  assert.deepEqual(c[0].body, { bookId: srv.users.alice.books[0].id, letter: '그 장면!', letterPage: 120 });
+  a.ev(`openNeighbor('shelf')`);
+  assert.match(a.doc.getElementById('panel').textContent, /120쪽에 열리는 책갈피 편지/);
+  fin(a);
+});
+
+test('책갈피 편지 받기: 담기 → 소파에 올리기 → 쪽수 도착이면 창문 별·소식이 뜨고, 소파에서 글자로 읽으면 별이 꺼진다', async () => {
+  const { srv, a } = await nbApp((s) => s.seedRecommendation('carol', 'alice', '모모', { letter: '<b>여기</b> 울었어', page: 10 }));
+  a.ev(`openF('shelf')`);
+  const panel = () => a.doc.getElementById('panel');
+  assert.match(panel().textContent, /10쪽에 열리는 책갈피 편지/);
+  assert.match(panel().textContent, /담지 않고 확인하면 편지를 열 수 없어요/);
+  assert.doesNotMatch(panel().textContent, /울었어/, '열리기 전에는 내용이 없다');
+  a.click('#panel [data-act=giftShelve]');
+  await settle();
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/me\/recommendation\/shelve$/).length, 1);
+  assert.equal(a.ev(`S.recommendations.me === undefined`), true);
+  const laterId = a.ev(`S.later.find((b) => b.title === '모모').id`);
+  assert.equal(a.ev(`letterOf(${laterId}).opened`), false);
+  assert.equal(a.ev('letterNew()'), false);
+
+  // 소파를 비우고 책장의 [소파에 올리기]: 서버가 같은 책을 읽는 중으로 바꾼다
+  srv.users.alice.books.find((b) => b.status === 'READING').status = 'DONE';
+  a.ev('S.reading = null');
+  a.ev(`openF('shelf'); panelView = { book: ${laterId}, list: 'later' }; renderPanel()`);
+  assert.match(panel().textContent, /10쪽에서 열려요 \(지금 0쪽\)/);
+  a.click('#panel [data-act=laterToSofa]');
+  await settle();
+  assert.deepEqual(calls(srv, 'POST', /^\/books$/).pop().body.laterBookId, laterId);
+  assert.equal(a.ev('S.reading.id'), laterId, '같은 책이 소파에 올라 편지가 따라온다');
+
+  // 10쪽 저장 → 편지가 열리고 창문에 노란 별·소식 줄
+  a.ev('S.reading.page = 10; queueBookSave(S.reading); flushBookSave()');
+  await settle();
+  await settle();
+  assert.equal(a.ev('letterNew()'), true);
+  a.ev(`openF('window')`);
+  assert.match(panel().textContent, /책갈피 편지가 열렸어요/);
+  a.click('#panel [data-act=letterOpen]');
+  assert.equal(a.ev('panelOpen'), 'sofa');
+  assert.match(panel().textContent, /<b>여기<\/b> 울었어/, '편지는 HTML이 아니라 글자로 보인다');
+  assert.equal(panel().querySelector('.letter-text b'), null);
+  await settle();
+  assert.equal(calls(srv, 'POST', /^\/me\/letters\/\d+\/read$/).length, 1);
+  assert.equal(a.ev('letterNew()'), false, '읽으면 별이 꺼진다');
   fin(a);
 });
 

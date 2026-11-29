@@ -79,3 +79,39 @@
     height: 52px;
   }
 }
+
+/* 친구 창 (결정 #107): 한 줄에 색 점·닉네임·버튼. 폰 폭에서는 버튼이 다음 줄로 내려간다 */
+.frrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.frrow > b {
+  font-weight: normal;
+  min-width: 6em;
+  overflow-wrap: anywhere;
+}
+.frdot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  flex: none;
+}
+.frmore > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 4px 2px;
+}
+.frmore[open] > button {
+  margin-top: 6px;
+}
+#frMine,
+#frPid {
+  flex: 1;
+  min-width: 0;
+}

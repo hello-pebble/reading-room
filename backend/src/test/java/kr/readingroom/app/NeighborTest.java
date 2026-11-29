@@ -28,6 +28,94 @@ class NeighborTest extends ApiTestBase {
 
     String house(String nickname) { return "/neighbors/" + pid(nickname) + "/recommendation"; }
 
+    private final List<Long> made = new ArrayList<>();
+
+    /** 방문·추천은 친구만 된다(결정 #107). 이 클래스의 사람들은 서로 친구로 시작하고, 친구가 아닌 사람은 stranger()로 만든다. */
+    @Override
+    protected long newUser(String label) throws Exception {
+        long u = stranger(label);
+        for (long o : made) friend(u, o);
+        made.add(u);
+        return u;
+    }
+
+    long stranger(String label) throws Exception {
+        return super.newUser(label);
+    }
+
+    void friend(long x, long y) {
+        dsl.execute("insert into friendship(user_lo, user_hi, requester, status, requested_at, accepted_at) values (?, ?, ?, 'ACCEPTED', now(), now())",
+                Math.min(x, y), Math.max(x, y), x);
+    }
+
+    @Test
+    void onlyFriendsCanVisitOrRecommend() throws Exception {
+        long a = newUser("alice"), s = stranger("sam");
+        long bk = book(a, "데미안", "DONE");
+        mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FRIEND_REQUIRED"));
+        mvc.perform(POST(a, house("sam"), Map.of("bookId", bk))).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FRIEND_REQUIRED"));
+        mvc.perform(POST(a, "/friends/requests", Map.of("publicId", pid("sam")))).andExpect(status().isCreated());
+        mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isForbidden());                          // 요청만으로는 안 된다
+        mvc.perform(GET(s, "/neighbors/" + pid("alice"))).andExpect(status().isForbidden());
+        mvc.perform(GET(a, "/neighbors/00000000-0000-4000-8000-000000000000")).andExpect(status().isNotFound());    // 없는 번호는 그대로 404
+        mvc.perform(GET(a, "/neighbors/" + pid("alice"))).andExpect(status().isBadRequest());                       // 내 집은 그대로 400
+        mvc.perform(POST(s, "/friends/requests/" + pid("alice") + "/accept", Map.of())).andExpect(status().isOk());
+        mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isOk());
+        mvc.perform(POST(a, house("sam"), Map.of("bookId", bk))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void deletingAFriendStopsNewVisitsButKeepsTheBookAlreadyGiven() throws Exception {
+        long a = newUser("alice"), b = newUser("bobby");
+        long bk = book(a, "데미안", "DONE");
+        mvc.perform(POST(a, house("bobby"), Map.of("bookId", bk))).andExpect(status().isCreated());
+        mvc.perform(DELETE(b, "/friends/" + pid("alice"))).andExpect(status().isNoContent());
+        mvc.perform(GET(a, "/neighbors/" + pid("bobby"))).andExpect(status().isForbidden());
+        mvc.perform(GET(b, "/me/recommendation")).andExpect(status().isOk()).andExpect(jsonPath("$.book.title").value("데미안"))
+                .andExpect(jsonPath("$.fromNickname").value("alice"));                                                 // 이미 받은 추천은 남는다
+        mvc.perform(POST(b, "/me/recommendation/confirm", Map.of())).andExpect(status().isNoContent());
+        mvc.perform(POST(a, house("bobby"), Map.of("bookId", bk))).andExpect(status().isForbidden());              // 칸이 비어도 새 추천은 안 된다
+    }
+
+    @Test
+    void deleteAndRecommendAtOnceNeverLeaveARecommendationAfterAFinishedDelete() throws Exception {
+        for (int round = 0; round < 6; round++) {
+            long a = stranger("a" + round), b = stranger("b" + round);
+            friend(a, b);
+            long bk = book(a, "책" + round, "DONE");
+            String to = "/neighbors/" + publicId(b) + "/recommendation";
+            var pool = Executors.newFixedThreadPool(2);
+            List<Callable<Integer>> calls = List.of(
+                    () -> mvc.perform(POST(a, to, Map.of("bookId", bk))).andReturn().getResponse().getStatus(),
+                    () -> mvc.perform(DELETE(b, "/friends/" + publicId(a))).andReturn().getResponse().getStatus());
+            List<Integer> st = new ArrayList<>();
+            for (var f : pool.invokeAll(calls)) st.add(f.get());
+            pool.shutdown();
+            assertThat(st.get(1)).isEqualTo(204);
+            assertThat(st.get(0)).isIn(201, 403);                                   // 교착·500 없이 둘 중 하나
+            int open = dsl.fetchOne("select count(*) as n from neighbor_recommendation where to_user = ?", b).get("n", Integer.class);
+            assertThat(open).isEqualTo(st.get(0) == 201 ? 1 : 0);
+        }
+    }
+
+    @Test
+    void friendRequestAndRecommendAtOnceDoNotDeadlock() throws Exception {
+        for (int round = 0; round < 6; round++) {
+            long a = stranger("a" + round), b = stranger("b" + round);
+            friend(a, b);
+            long bk = book(a, "책" + round, "DONE");
+            var pool = Executors.newFixedThreadPool(3);
+            List<Callable<Integer>> calls = List.of(
+                    () -> mvc.perform(POST(a, "/neighbors/" + publicId(b) + "/recommendation", Map.of("bookId", bk))).andReturn().getResponse().getStatus(),
+                    () -> mvc.perform(POST(a, "/friends/requests", Map.of("publicId", publicId(b)))).andReturn().getResponse().getStatus(),
+                    () -> mvc.perform(POST(b, "/friends/requests", Map.of("publicId", publicId(a)))).andReturn().getResponse().getStatus());
+            List<Integer> st = new ArrayList<>();
+            for (var f : pool.invokeAll(calls)) st.add(f.get());
+            pool.shutdown();
+            assertThat(st).containsExactly(201, 409, 409);
+        }
+    }
+
     @Test
     void recommendCopiesOnlyBookInfoAndShowsTheSenderNickname() throws Exception {
         long a = newUser("alice"), b = newUser("bobby");

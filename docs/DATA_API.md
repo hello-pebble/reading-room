@@ -4,7 +4,7 @@
 
 ## 이웃집 추천의 프로토타입 저장 (2026-11-18, 화면은 아직 localStorage — 서버 API는 구현됨, 아래 "이웃집 책 추천")
 
-- `myroom-proto-v1`의 `S.recommendations`에 집 ID별 미확인 추천 한 권을 저장한다. 이전 저장 상태에는 빈 객체를 추가한다. 키 `neighbor-0`~`neighbor-7`은 시연용 이웃집이고 `me`는 내 집이다.
+- `myroom-proto-v1`의 `S.recommendations`에 집 ID별 미확인 추천 한 권을 저장한다. 이전 저장 상태에는 빈 객체를 추가한다. 체험판의 키 `neighbor-0`~`neighbor-7`은 시연용 이웃집이고 `me`는 내 집이다. **서버 연결 모드**에서는 방문한 친구 집의 키가 그 사람의 공개 번호이고(집 칸이 바뀌어도 다른 친구의 책이 보이지 않게), 모두 서버에서 다시 받는 값이라 불러온 직후와 로그인 때 비운다(결정 #107).
 - 값은 `{from, book:{title,author,cover,isbn}, at}`다. `at`는 Unix 밀리초이며 표시 날짜는 한국 시간을 사용한다. 독서 메모·평점·진행률은 복사하지 않는다. 현재 읽는 책이나 완독 목록에서 선택한 순간의 책 정보만 복사한다.
 - 이미 차 있는 집은 덮어쓰지 않으며, 집 주인이 확인하면 해당 키를 삭제한다. 원본 책 목록과 추천받은 사람의 독서 목록은 변경하지 않는다.
 - 실제 사용자 간 API는 `neighbor` 패키지에 구현됐다(결정 #62): 발신자의 책 소유·현재 상태와 받는 집의 빈 칸을 서버에서 검사하고, 집별 미확인 한 권은 DB 부분 유니크 인덱스로 원자적으로 보장하며, 확인은 집 주인 본인만 한다. 화면은 아직 이 API에 연결되지 않았다. 프로토타입의 집 주인 시점 테스트 도구는 실제 인증 기능이 아니다.
@@ -91,6 +91,12 @@
 | 테이블 | 컬럼 | 수명 |
 |---|---|---|
 | `neighbor_recommendation` | id, to_user(집 주인), from_user, isbn, title, author, cover_url, created_at, confirmed_at | 확인해도 행은 남긴다(`confirmed_at` 기록). 받는 사람·보낸 사람이 탈퇴하면 함께 삭제. **집마다 `confirmed_at`이 없는 행은 한 개**(부분 유니크 인덱스 `to_user WHERE confirmed_at IS NULL`). DB도 자기 집 추천 금지(`from_user <> to_user`)·제목 비움 금지·`confirmed_at >= created_at`를 지킨다. 책 정보는 추천할 때 복사한 값이라 원본 책을 바꾸거나 지워도 영향이 없다(메모·평점·진행률은 복사하지 않는다) |
+
+### 친구 (결정 #107)
+
+| 테이블 | 컬럼 | 수명 |
+|---|---|---|
+| `friendship` | id, user_lo, user_hi(두 사람의 내부 id를 정렬한 쌍, **유일**), requester(마지막 요청을 보낸 쪽), status(`PENDING`/`ACCEPTED`/`ENDED`), requested_at, accepted_at, ended_at | 두 사람 사이 행은 하나. 거절·취소·삭제는 지우지 않고 `ENDED`+`ended_at`(24시간 재요청 대기 계산), 다시 요청하면 같은 행을 `PENDING`으로 되살린다. 계정 행이 지워지면 함께 삭제. 책장 백업(#106)에는 담지 않는다 |
 
 ### 알림
 
@@ -235,10 +241,26 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
-| GET | `/neighbors/{publicId}` | 이웃집 방문. 응답 `{publicId, nickname, occupied, mine, book}`. `occupied`는 아래 칸에 확인 전 추천이 있는지, `book`은 그 추천을 **내가** 꽂았을 때(`mine`)만 내려가고 남이 꽂은 책은 알려 주지 않는다. 없는 번호는 404(`HOUSE_NOT_FOUND`), 내 집은 400(`OWN_HOUSE`) |
-| POST | `/neighbors/{publicId}/recommendation` | 내 책 한 권을 그 집에 꽂는다. body `{bookId}`(정수, 아니면 400 `BAD_BOOK_ID`). 201과 `{id, fromNickname(나), book:{isbn,title,author,coverUrl}, createdAt}`. 내 책이 아니거나 없으면 404(`BOOK_NOT_FOUND`), **읽는 중(`READING`)·완독(`DONE`)이 아니면 400(`BOOK_NOT_ELIGIBLE`)** — 꽂는 순간의 상태로 다시 검사한다. 그 집에 확인 전 추천이 있으면 409(`HOUSE_OCCUPIED`, 덮어쓰지 않는다). 동시에 여러 명이 꽂아도 한 명만 201이다. 내 책과 기록은 바꾸지 않는다 |
-| GET | `/me/recommendation` | 내 집에 도착한 확인 전 추천 `{id, fromNickname, book, createdAt}`. 없으면 204. **보낸 사람은 닉네임(`fromNickname`, 보여 줄 때의 현재 닉네임)으로 밝힌다.** 공개 번호·내부 id는 내려주지 않는다 |
+| GET | `/neighbors/{publicId}` | 이웃집 방문. **친구가 아니면 403 `FRIEND_REQUIRED`**(결정 #107, 없는 번호 404·내 집 400 검사 뒤). 응답 `{publicId, nickname, occupied, mine, book}`. `occupied`는 아래 칸에 확인 전 추천이 있는지, `book`은 그 추천을 **내가** 꽂았을 때(`mine`)만 내려가고 남이 꽂은 책은 알려 주지 않는다. 없는 번호는 404(`HOUSE_NOT_FOUND`), 내 집은 400(`OWN_HOUSE`) |
+| POST | `/neighbors/{publicId}/recommendation` | 내 책 한 권을 그 집에 꽂는다. **친구가 아니면 403 `FRIEND_REQUIRED`**(결정 #107). 친구 행을 `FOR SHARE`로 잡은 채 넣어 친구 삭제와 순서가 정해진다(삭제가 먼저 끝났으면 403, 추천이 먼저면 남는다). body `{bookId}`(정수, 아니면 400 `BAD_BOOK_ID`). 201과 `{id, fromNickname(나), book:{isbn,title,author,coverUrl}, createdAt}`. 내 책이 아니거나 없으면 404(`BOOK_NOT_FOUND`), **읽는 중(`READING`)·완독(`DONE`)이 아니면 400(`BOOK_NOT_ELIGIBLE`)** — 꽂는 순간의 상태로 다시 검사한다. 그 집에 확인 전 추천이 있으면 409(`HOUSE_OCCUPIED`, 덮어쓰지 않는다). 동시에 여러 명이 꽂아도 한 명만 201이다. 내 책과 기록은 바꾸지 않는다 |
+| GET | `/me/recommendation` | 내 집에 도착한 확인 전 추천(친구를 지워도 남는다, #107) `{id, fromNickname, book, createdAt}`. 없으면 204. **보낸 사람은 닉네임(`fromNickname`, 보여 줄 때의 현재 닉네임)으로 밝힌다.** 공개 번호·내부 id는 내려주지 않는다 |
 | POST | `/me/recommendation/confirm` | 집 주인이 [확인했어요]. 204. 확인할 추천이 없으면 404(`NO_RECOMMENDATION`). 경로가 내 집이라 집 주인 본인만 확인할 수 있다. 확인만으로 내 책장에 책을 더하지 않고, 칸이 비어 다시 추천받을 수 있다 |
+
+### 친구 API (결정 #107)
+
+전부 로그인(Bearer 토큰) 필요. 사람과 요청은 **상대의 공개 번호**(`publicId`)로 가리킨다(두 사람 사이 관계는 하나라 요청 id가 따로 없다). 응답에 내부 사용자 id·관계 행 id는 없다. 번호 모양이 틀리거나 없는(또는 활성이 아닌) 사람은 404 `USER_NOT_FOUND`, 나 자신은 400 `SELF_FRIEND`.
+
+| 메서드 | 경로 | 동작 |
+|---|---|---|
+| GET | `/friends` | `{friends:[{publicId, nickname, avatar, since}], received:[{publicId, nickname, avatar, requestedAt}], sent:[같은 모양]}`. `friends`는 친구가 된 시각(`since`), 같으면 관계 행 순 — 마을 집 8채의 순서다. 요청은 오래된 순. 접속 상태는 없다(#66). 커서 없이 한 번에 준다(목록 크기의 상한은 사용자 수, 사용자가 수천 명이 되면 커서를 더한다) |
+| GET | `/friends/lookup?publicId=` | 번호로 찾은 사람 `{publicId, nickname, avatar, relation}`. `relation`: `NONE`·`FRIEND`·`SENT`(내가 보냄)·`RECEIVED`(상대가 보냄). 닉네임 검색은 없다 |
+| POST | `/friends/requests` | body `{publicId}`. 새 요청 201, 이미 보낸 대기 요청이면 200(같은 모양 `{publicId, nickname, avatar, relation:"SENT"}`, 새 행 없음). 이미 친구 409 `ALREADY_FRIENDS`, 상대가 먼저 보냄 409 `REQUEST_RECEIVED`(자동 수락 없음, 동시에 서로 보내도 하나만 요청이 된다), 거절·취소·삭제 뒤 24시간은 **두 사람 누구도** 429 `FRIEND_COOLDOWN`, 보낸 대기 요청 50개면 409 `TOO_MANY_PENDING`, 요청 만들기는 사용자당 분당 5번·하루 30번(메모리, 서버를 다시 켜면 비워짐) 넘으면 429 `TOO_MANY_FRIEND_REQUESTS`. 같은 사람의 동시 요청은 권고 잠금으로 한 줄로 세운다 |
+| POST | `/friends/requests/{publicId}/accept` | 그 사람이 **나에게** 보낸 대기 요청만 수락. 200 `{publicId, nickname, avatar, since}`. 없거나 이미 처리·취소됐으면 404 `REQUEST_NOT_FOUND` |
+| POST | `/friends/requests/{publicId}/reject` | 받은 대기 요청 거절. 204. 상대에게 알리지 않는다. 같은 404 |
+| DELETE | `/friends/requests/{publicId}` | **내가** 보낸 대기 요청 취소. 204. 같은 404 |
+| DELETE | `/friends/{publicId}` | 친구 삭제(어느 쪽이든). 204. 친구가 아니면 404 `FRIEND_NOT_FOUND`. 상대에게 알리지 않고, 이미 받은 이웃 추천과 광장·공유방 기록은 그대로다 |
+
+수락·거절·취소·삭제는 관계 행을 `FOR UPDATE`로 잠근 뒤 다시 확인하므로 수락과 취소가 겹쳐도 하나만 성공한다.
 
 ## 배치 작업 (`@Scheduled`)
 

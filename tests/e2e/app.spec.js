@@ -348,6 +348,10 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
     ['복구 코드 카드', "ACCT.locked=false;ACCT.view='save';ACCT.rec={code:'FERYU6BXKQ2MZP7WT3HJ8NVC4D',createdAt:'2026-11-28T03:00:00Z'};openAccount('account')"],
     ['기존 계정 로그인', "ACCT.locked=false;ACCT.view='login';ACCT.confirm=false;openAccount('account','코드를 확인해 주세요')"],
     ['계정 바꾸기 확인', "ACCT.locked=false;ACCT.view='login';ACCT.confirm=true;openAccount('account')"],
+    // 친구 창 (결정 #107): 서버 연결 모드 화면이지만 창 모양만 본다 (탭·버튼 줄·더보기·확인 카드·번호 입력칸)
+    ...['list', 'received', 'sent', 'add'].map((t) => ['친구 창 ' + t, "FR.list=[0,1,2].map(i=>({publicId:'00000000-0000-4000-8000-00000000000'+i,nickname:'다섯글자'+i,avatar:{color:'#cfe4fb'}}));FR.received=[{publicId:'00000000-0000-4000-8000-000000000009',nickname:'요청한사람',avatar:{}}];FR.sent=FR.received;FR.err=false;panelOpen='friends';panelView={tab:'" + t + "'};renderPanel();backdrop.classList.add('open');document.querySelectorAll('.frmore').forEach(d=>d.open=true)"]),
+    ['친구 삭제 확인', "FR.list=[0,1,2].map(i=>({publicId:'00000000-0000-4000-8000-00000000000'+i,nickname:'다섯글자'+i,avatar:{color:'#cfe4fb'}}));FR.received=[{publicId:'00000000-0000-4000-8000-000000000009',nickname:'요청한사람',avatar:{}}];FR.sent=FR.received;FR.err=false;panelOpen='friends';panelView={tab:'list',del:FR.list[0].publicId};renderPanel();backdrop.classList.add('open')"],
+    ['친구 찾기 결과', "FR.list=[0,1,2].map(i=>({publicId:'00000000-0000-4000-8000-00000000000'+i,nickname:'다섯글자'+i,avatar:{color:'#cfe4fb'}}));FR.received=[{publicId:'00000000-0000-4000-8000-000000000009',nickname:'요청한사람',avatar:{}}];FR.sent=FR.received;FR.err=false;panelOpen='friends';panelView={tab:'add',q:'x',found:{publicId:'00000000-0000-4000-8000-000000000010',nickname:'찾은사람',avatar:{},relation:'NONE'}};renderPanel();backdrop.classList.add('open')"],
   ]) {
     await closeAll();
     await page.evaluate(js);

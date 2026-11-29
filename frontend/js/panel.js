@@ -88,6 +88,7 @@ function renderPanel() {
   if (f === 'mirror') h = mirrorPanel();
   if (f === 'window') h = windowPanel();
   if (f === 'neighborShelf') h = neighborShelfPanel();
+  if (f === 'friends') h = friendsPanel();
   if (f === 'login') h = loginPanel();
   if (f === 'guestFail') h = guestFailPanel();
   if (f === 'account') h = accountPanel();
@@ -114,6 +115,7 @@ const onPanelClick = (e) => {
   if (
     accountAction(act) ||
     neighborAction(act, b) ||
+    friendAction(act, b) ||
     roomAction(act, b) ||
     villageAction(act, b) ||
     sharedRoomAction(act, b)

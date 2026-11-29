@@ -64,7 +64,11 @@ class BackupTest extends ApiTestBase {
     @Test
     void exportThenRestoreIntoAnEmptyShelfGivesTheSameBackup() throws Exception {
         long a = seeded();
+        long friend = newUser("frien");
+        dsl.execute("insert into friendship(user_lo, user_hi, requester, status, requested_at, accepted_at) values (?, ?, ?, 'ACCEPTED', now(), now())",
+                Math.min(a, friend), Math.max(a, friend), a);
         ObjectNode file = export(a);
+        assertThat(file.toString()).doesNotContain(publicId(friend)).doesNotContainIgnoringCase("friend"); // 친구 관계는 백업에 담지 않는다 (결정 #107)
         assertThat(file.get("format").asText()).isEqualTo("reading-room-backup");
         assertThat(file.get("books")).hasSize(5);
         assertThat(file.toString()).doesNotContain("\"id\"").doesNotContain("userId").doesNotContain("snapshot");
@@ -84,6 +88,8 @@ class BackupTest extends ApiTestBase {
 
         assertThat(content(export(b))).isEqualTo(content(file));
         assertThat(content(export(a))).isEqualTo(content(file)); // 원래 계정은 그대로
+        assertThat(dsl.fetchOne("select count(*) from friendship").get(0, Integer.class)).isEqualTo(1); // 복원은 친구 관계를 만들거나 옮기지 않는다
+        assertThat(dsl.fetchOne("select count(*) from friendship where ? in (user_lo, user_hi)", b).get(0, Integer.class)).isZero();
     }
 
     @Test

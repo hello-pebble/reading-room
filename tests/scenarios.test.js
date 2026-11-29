@@ -869,7 +869,7 @@ test('로그아웃: 서버에 알리고 토큰을 지운 뒤 로그인 창으로
   await settle();
   a.click('#logoutBtn');
   await settle();
-  assert.deepEqual(srv.calls.map((c) => c.path).filter((p) => !/^\/(books|sessions|me\/reading-time|me\/calendar|me\/recommendation|plaza|rooms)/.test(p)), ['/me', '/auth/logout']);
+  assert.deepEqual(srv.calls.map((c) => c.path).filter((p) => !/^\/(books|sessions|me\/reading-time|me\/calendar|me\/recommendation|plaza|rooms|friends)/.test(p)), ['/me', '/auth/logout']);
   assert.equal(srv.tokens[token], undefined, '서버의 토큰도 사라져요');
   assert.equal(a.w.localStorage.getItem(TOKEN), null);
   assert.equal(a.ev('panelOpen'), 'login');
@@ -2024,7 +2024,7 @@ test('서버 모닥불 입장: 서버가 거절하면(이미 끝난 방) 서버 
   fin(a);
 });
 
-// ---- 서버 연결 6단계: 이웃집 책 추천 (마을의 집은 최근 광장에서 말한 사람이 무작위로 산다) ----
+// ---- 서버 연결 6단계: 이웃집 책 추천 (마을의 집에는 친구가 친구가 된 순서로 산다, 결정 #107) ----
 const nbApp = async (setup) => {
   const r = await bookApp((s) => {
     s.seed('bob', '밥');
@@ -2034,6 +2034,8 @@ const nbApp = async (setup) => {
     s.seedPlaza('bob', '안녕', 3000);
     s.seedPlaza('carol', '반가워요', 2000);
     s.seedPlaza('alice', '나도 말했어요', 1000);
+    s.seedFriend('alice', 'bob');
+    s.seedFriend('alice', 'carol');
     if (setup) setup(s);
   });
   return r;
@@ -2045,12 +2047,11 @@ const visit = async (a, i) => {
   await settle();
 };
 
-test('서버 이웃집 배정: 최근 광장에서 말한 사람(나 제외)이 집에 살고 나머지 집은 빈 집이다', async () => {
+test('서버 이웃집 배정: 친구가 친구가 된 순서로 집에 살고 나머지 집은 빈 집이다', async () => {
   const { a } = await nbApp();
   await toVillage(a);
   const names = JSON.parse(a.ev(`JSON.stringify(NEIGHBORS.map((n) => n.name))`));
-  assert.equal(names.filter((n) => n === '밥').length, 1);
-  assert.equal(names.filter((n) => n === '다람').length, 1);
+  assert.deepEqual(names.slice(0, 2), ['밥', '다람'], '먼저 친구가 된 사람이 앞 집');
   assert.equal(names.filter((n) => n === '나무' || n === '달빛' || n === '구름').length, 0, '체험판 가짜 이웃 이름은 없어요');
   assert.equal(names.filter((n) => n === '빈 집').length, 6);
   assert.equal(names.includes('나무'), false, '나(나무)는 내 집이라 이웃집에 살지 않아요');
@@ -2073,7 +2074,7 @@ test('서버 이웃집 방문·추천: 사는 사람이 있는 집은 서버에�
   const c = calls(srv, 'POST', /\/recommendation$/);
   assert.equal(c.length, 1);
   assert.deepEqual(c[0].body, { bookId: srv.users.alice.books[0].id });
-  assert.equal(a.ev(`S.recommendations['neighbor-${i}'].book.title`), '데미안');
+  assert.equal(a.ev(`S.recommendations[NEIGHBORS[${i}].pid].book.title`), '데미안', '추천 표시는 집 칸이 아니라 공개 번호 키');
   a.ev(`openNeighbor('shelf')`);
   assert.match(a.doc.getElementById('panel').textContent, /책장 아래 칸에 꽂아 두었어요/);
   fin(a);
@@ -2092,7 +2093,9 @@ test('서버 이웃집 방문: 이미 다른 이웃의 책이 꽂힌 집은 새�
   const empty = a.ev(`NEIGHBORS.findIndex((n) => n.name === '빈 집')`);
   await visit(a, empty);
   assert.equal(a.ev('VIEW'), 'village', '빈 집에는 들어가지 않아요');
-  assert.match(text(a, 'toast'), /아직 이웃이 살지 않는 집이에요/);
+  assert.match(text(a, 'toast'), /아직 친구가 살지 않는 집이에요/);
+  assert.equal(a.ev('panelOpen'), 'friends', '빈 집을 누르면 친구 창이 열려요');
+  a.ev('closePanel()');
   const i = houseOf(a, '다람');
   srv.users.carol.publicId = '99999999-9999-4999-8999-999999999999'; // 그 사이 사라진 집
   await visit(a, i);
@@ -2112,6 +2115,241 @@ test('서버 내 집에 온 추천: 로그인하면 보낸 사람 닉네임과 �
   assert.equal(calls(srv, 'POST', /\/me\/recommendation\/confirm$/).length, 1);
   assert.equal(a.ev(`S.recommendations.me === undefined`), true);
   assert.equal(a.ev('incomingGiftHtml()'), '');
+  fin(a);
+});
+
+// ---- 친구 목록과 친구 이웃집 (결정 #107) ----
+const panelText = (a) => a.doc.getElementById('panel').textContent;
+const frApp = (setup) =>
+  bookApp((s) => {
+    readingSeed(s);
+    s.seed('bob', '밥');
+    s.seed('carol', '다람');
+    if (setup) setup(s);
+  });
+
+test('친구 창: 창문·게시판에서 열고, 받은 요청은 노란 별로만 알리며 수락하면 친구 목록에 들어간다', async () => {
+  const { srv, a } = await frApp((s) => s.seedFriendRequest('bob', 'alice'));
+  assert.equal(a.ev(`document.getElementById('newMarkWin').style.display`), 'block', '받은 요청은 창문 가구의 노란 별');
+  a.ev(`openF('window')`);
+  const btn = a.doc.querySelector('#panel [data-act=friends]');
+  assert.ok(btn, '창문에 [친구]');
+  assert.match(btn.innerHTML, /vstar/);
+  assert.doesNotMatch(btn.textContent, /\d/, '숫자 배지는 쓰지 않아요');
+  a.click('#panel [data-act=friends]');
+  await settle();
+  assert.equal(a.ev('panelOpen'), 'friends');
+  assert.equal(a.ev('panelView.tab'), 'received', '받은 요청이 있으면 그 탭부터');
+  assert.match(panelText(a), /밥/);
+  a.click('#panel [data-act=frAccept]');
+  await settle();
+  assert.equal(calls(srv, 'POST', /^\/friends\/requests\/[^/]+\/accept$/).length, 1);
+  assert.equal(a.ev('FR.list.length'), 1);
+  assert.equal(a.ev('FR.received.length'), 0);
+  assert.equal(a.ev(`document.getElementById('newMarkWin').style.display`), 'none', '처리하면 별이 사라져요');
+  a.click('#panel [data-act=frTab][data-tab=list]');
+  assert.match(panelText(a), /밥/);
+  assert.ok(a.doc.querySelector('#panel [data-act=frVisit]'));
+  assert.doesNotMatch(panelText(a), /접속|온라인/, '접속 상태는 보이지 않아요 (#66)');
+  fin(a);
+});
+
+test('친구 창: 체험판(서버 없음)에는 [친구] 버튼이 없다', () => {
+  const a = load();
+  a.ev(`openF('window')`);
+  assert.equal(a.doc.querySelector('#panel [data-act=friends]'), null);
+  fin(a);
+});
+
+test('친구 창: 거절·취소·삭제(확인 카드)는 서버가 받아들인 뒤 목록을 다시 받는다', async () => {
+  const { srv, a } = await frApp((s) => {
+    s.seed('dan', '단');
+    s.seedFriendRequest('bob', 'alice');
+    s.seedFriendRequest('alice', 'carol');
+    s.seedFriend('alice', 'dan');
+  });
+  a.ev(`openFriends('received')`);
+  await settle();
+  a.click('#panel [data-act=frReject]');
+  await settle();
+  assert.equal(a.ev('FR.received.length'), 0);
+  a.click('#panel [data-act=frTab][data-tab=sent]');
+  assert.match(panelText(a), /요청 보냄/);
+  a.click('#panel [data-act=frCancel]');
+  await settle();
+  assert.equal(a.ev('FR.sent.length'), 0);
+  a.click('#panel [data-act=frTab][data-tab=list]');
+  a.click('#panel [data-act=frDelAsk]');
+  assert.match(panelText(a), /서로의 집 방문과 새 책 추천이 중단돼요/);
+  a.click('#panel [data-act=frDelCancel]');
+  assert.equal(a.ev('FR.list.length'), 1, '취소하면 그대로');
+  a.click('#panel [data-act=frDelAsk]');
+  a.click('#panel [data-act=frDelete]');
+  await settle();
+  assert.equal(calls(srv, 'DELETE', /^\/friends\/[^/]+$/).length, 1);
+  assert.equal(a.ev('FR.list.length'), 0);
+  assert.match(panelText(a), /아직 등록한 친구가 없어요/);
+  // 이미 처리된 요청: 서버 문구를 보이고 목록을 새로 받는다
+  srv.seedFriendRequest('bob', 'alice');
+  await a.ev('loadFriends()');
+  a.click('#panel [data-act=frTab][data-tab=received]');
+  srv.pairs.find((p) => p.status === 'PENDING').status = 'ENDED';
+  a.click('#panel [data-act=frAccept]');
+  await settle();
+  assert.match(text(a, 'toast'), /이미 처리된 요청이에요/);
+  assert.equal(a.ev('FR.received.length'), 0);
+  fin(a);
+});
+
+test('친구 추가: 번호를 붙여 넣어 닉네임을 확인한 뒤 요청하고, 최근 광장에서 만난 사람에게도 요청한다', async () => {
+  const { srv, a } = await frApp((s) => s.seedPlaza('carol', '안녕하세요', 1000));
+  await toVillage(a);
+  await settle();
+  a.ev(`openV('board')`);
+  a.click('#panel [data-act=friends]');
+  await settle();
+  a.click('#panel [data-act=frTab][data-tab=add]');
+  assert.equal(a.doc.getElementById('frMine').value, srv.users.alice.publicId, '내 친구 번호는 공개 번호');
+  assert.match(panelText(a), /계정 복구 코드는 입력하지 마세요/);
+  a.doc.getElementById('frPid').value = srv.users.alice.publicId;
+  a.click('#panel [data-act=frFind]');
+  await settle();
+  assert.match(panelText(a), /내 번호예요/);
+  a.doc.getElementById('frPid').value = ' ' + srv.users.bob.publicId.toUpperCase() + ' ';
+  a.click('#panel [data-act=frFind]');
+  await settle();
+  assert.match(a.doc.getElementById('frFound').textContent, /밥/);
+  a.click('#frFound [data-act=frAsk]');
+  await settle();
+  assert.deepEqual(calls(srv, 'POST', /^\/friends\/requests$/)[0].body, { publicId: srv.users.bob.publicId });
+  assert.match(a.doc.getElementById('frFound').textContent, /요청을 보냈어요/);
+  assert.equal(a.ev('FR.sent.length'), 1);
+  // 최근 광장에서 만난 사람 (밥은 이미 요청 중이라 빠진다)
+  assert.match(panelText(a), /최근 광장·모닥불에서 만난 사람/);
+  const rec = [...a.doc.querySelectorAll('#panel .frrow')].filter((r) => r.querySelector('[data-act=frAsk]')).map((r) => r.textContent);
+  assert.equal(rec.length, 1);
+  assert.match(rec[0], /다람/);
+  fin(a);
+});
+
+test('친구 이웃집: 친구 0명이면 모든 집이 빈 집이고, 친구가 9명이면 8채에 먼저 친구가 된 8명이 산다', async () => {
+  const none = await frApp();
+  await toVillage(none.a);
+  assert.equal(none.a.ev(`NEIGHBORS.filter((n) => n.pid).length`), 0);
+  assert.equal(none.a.ev(`NEIGHBORS.filter((n) => n.name === '빈 집').length`), 8);
+  fin(none.a);
+  const { srv, a } = await frApp((s) => {
+    for (let i = 0; i < 9; i++) {
+      s.seed('f' + i, '친구' + i);
+      s.seedFriend('alice', 'f' + i);
+    }
+  });
+  await toVillage(a);
+  assert.deepEqual(JSON.parse(a.ev('JSON.stringify(NEIGHBORS.map((n) => n.name))')), ['친구0', '친구1', '친구2', '친구3', '친구4', '친구5', '친구6', '친구7']);
+  assert.equal(a.ev(`NEIGHBORS[0].pid`), srv.users.f0.publicId, '이름표와 방문 대상이 같은 사람');
+  // 9번째 친구는 친구 창에서 방문한다. 집 칸은 바꾸지 않는다
+  a.ev(`openFriends('list')`);
+  await settle();
+  a.click(`#panel [data-act=frVisit][data-pid="${srv.users.f8.publicId}"]`);
+  await settle();
+  await settle();
+  assert.equal(a.ev('VIEW'), 'neighbor');
+  assert.equal(text(a, 'hdrName'), '친구8의 집');
+  assert.equal(a.ev(`NEIGHBORS.some((n) => n.pid === '${srv.users.f8.publicId}')`), false);
+  a.ev(`openNeighbor('shelf')`);
+  a.click('#panel [data-act=giftPut][data-key=reading]');
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/recommendation$/)[0].path, '/neighbors/' + srv.users.f8.publicId + '/recommendation');
+  assert.equal(a.ev(`S.recommendations['${srv.users.f8.publicId}'].book.title`), '데미안');
+  a.ev('leaveNeighbor()');
+  assert.equal(a.ev('VIEW'), 'village', '마을로 돌아온다');
+  fin(a);
+});
+
+test('친구 이웃집: 로그인한 뒤 상대가 내 요청을 수락해도 다음 마을 입장 때 그 친구가 집에 산다', async () => {
+  const { srv, a } = await frApp((s) => s.seedFriendRequest('alice', 'bob'));
+  assert.equal(a.ev('HOUSE.next.filter(Boolean).length'), 0);
+  srv.pairOf(srv.users.alice.id, srv.users.bob.id).status = 'ACCEPTED'; // 다른 기기에서 밥이 수락했다
+  srv.pairOf(srv.users.alice.id, srv.users.bob.id).acceptedAt = srv.now();
+  await toVillage(a);
+  assert.equal(a.ev('NEIGHBORS[0].name'), '밥', '마을에 들어갈 때 친구 목록을 새로 받는다');
+  fin(a);
+});
+
+test('친구 이웃집: 내 방 창문의 친구 창에서 [집 방문]을 누르면 서버 확인 뒤 마을을 지나 그 집에 들어간다', async () => {
+  const { srv, a } = await frApp((s) => s.seedFriend('alice', 'bob'));
+  a.ev(`openFriends('list')`);
+  await settle();
+  a.click('#panel [data-act=frVisit]');
+  await sleep(450);
+  assert.equal(a.ev('VIEW'), 'neighbor');
+  assert.equal(text(a, 'hdrName'), '밥의 집');
+  assert.equal(a.ev('NEIGHBORS[0].pid'), srv.users.bob.publicId);
+  fin(a);
+});
+
+test('친구 이웃집: 친구가 아니게 된 집은 서버가 403으로 막고, 방문 중이면 추천 창을 닫고 마을로 돌아간다', async () => {
+  const { srv, a } = await frApp((s) => {
+    s.seedFriend('alice', 'bob');
+    s.seedFriend('alice', 'carol');
+  });
+  await toVillage(a);
+  await visit(a, 0);
+  assert.equal(a.ev('VIEW'), 'neighbor');
+  a.ev(`openNeighbor('shelf')`);
+  srv.pairOf(srv.users.alice.id, srv.users.bob.id).status = 'ENDED'; // 그 사이 상대가 친구를 지웠다
+  a.click('#panel [data-act=giftPut][data-key=reading]');
+  await settle();
+  await settle();
+  assert.match(text(a, 'toast'), /친구의 집에만 들어갈 수 있어요/);
+  assert.equal(a.ev('VIEW'), 'village');
+  assert.equal(a.ev('panelOpen'), null);
+  assert.equal(a.ev('NEIGHBORS[0].pid'), null, '그 집은 바로 방문할 수 없다');
+  await visit(a, 0);
+  assert.match(text(a, 'toast'), /친구 목록에서 삭제한 이웃이에요/);
+  // 지도 집 방문도 서버가 확인한다
+  srv.pairOf(srv.users.alice.id, srv.users.carol.id).status = 'ENDED';
+  await visit(a, 1);
+  assert.equal(a.ev('VIEW'), 'village');
+  assert.match(text(a, 'toast'), /친구의 집에만 들어갈 수 있어요/);
+  fin(a);
+});
+
+test('친구 이웃집: 친구 목록을 못 받으면 0명으로 보이지 않고, 빈 집을 누르면 실패 문구와 다시 시도가 나온다', async () => {
+  const { srv, a } = await frApp((s) => {
+    s.seedFriend('alice', 'bob');
+    s.friendsDown = true;
+  });
+  await toVillage(a);
+  assert.equal(a.ev('HOUSE.err'), true);
+  await visit(a, 0);
+  assert.match(text(a, 'toast'), /친구 목록을 불러오지 못했어요/);
+  assert.equal(a.ev('panelOpen'), 'friends');
+  assert.match(panelText(a), /친구 목록을 불러오지 못했어요/);
+  assert.doesNotMatch(panelText(a), /아직 등록한 친구가 없어요/);
+  srv.friendsDown = false;
+  a.click('#panel [data-act=frRetry]');
+  await settle();
+  assert.match(panelText(a), /밥/);
+  assert.ok(a.doc.querySelector('#panel [data-act=frVisit]'), '목록에서 바로 방문할 수 있다');
+  fin(a);
+});
+
+test('친구 이웃집: 다른 계정으로 로그인하면 이전 계정의 친구·집·추천 표시가 남지 않는다', async () => {
+  const { srv, a } = await frApp((s) => s.seedFriend('alice', 'bob'));
+  await toVillage(a);
+  await visit(a, 0);
+  a.ev(`openNeighbor('shelf')`);
+  a.click('#panel [data-act=giftPut][data-key=reading]');
+  await settle();
+  a.ev('leaveNeighbor()');
+  assert.equal(a.ev('Object.keys(S.recommendations).length'), 1);
+  a.ev(`API.setToken(${JSON.stringify(srv.seed('dave', '데이브'))});afterSignIn()`);
+  assert.equal(a.ev('Object.keys(S.recommendations).length'), 0);
+  assert.equal(a.ev('FR.list'), null);
+  assert.equal(a.ev('HOUSE.next'), null);
+  await settle();
+  assert.equal(a.ev('FR.list.length'), 0);
   fin(a);
 });
 

@@ -1,0 +1,72 @@
+{
+  "project": "reading-room",
+  "branchName": "claude/friends-neighbor",
+  "description": "친구 요청·수락으로 친구 목록을 만들고, 마을 집 8채에 친구가 살며, 이웃집 방문·책 추천을 서버가 친구에게만 허용한다 (결정 #107, 구현 계획 docs/archive/2026-11-29-friends-neighbor-implementation.md)",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "친구 관계 서버",
+      "description": "friend 패키지(Controller → Service → Repository, dto record)와 V21__friendship.sql로 요청·수락·거절·취소·삭제·목록·번호 찾기를 만든다.",
+      "acceptanceCriteria": [
+        "V21__friendship.sql: 정렬한 쌍(user_lo<user_hi) 유일 제약, requester는 둘 중 하나, status PENDING/ACCEPTED/ENDED, 외래 키 ON DELETE CASCADE. 기존 마이그레이션은 고치지 않는다",
+        "GET /friends는 {friends, received, sent}를 돌려주고 friends는 accepted_at, id 순이다. 응답에 내부 사용자 id·관계 행 id가 없다",
+        "GET /friends/lookup?publicId=: 관계 NONE/FRIEND/SENT/RECEIVED, 없는 번호·틀린 모양 404 USER_NOT_FOUND, 나 자신 400 SELF_FRIEND",
+        "POST /friends/requests: 새 요청 201, 이미 보낸 대기 요청 200(행 하나), 친구 409 ALREADY_FRIENDS, 상대가 먼저 보냄 409 REQUEST_RECEIVED(자동 수락 없음), 거절·취소·삭제 뒤 24시간 429 FRIEND_COOLDOWN, 보낸 대기 50개 409 TOO_MANY_PENDING, 사용자당 분당 5·하루 30 429 TOO_MANY_FRIEND_REQUESTS",
+        "수락·거절은 받은 사람만, 취소는 보낸 사람만, 이미 처리된 요청은 404 REQUEST_NOT_FOUND. 친구 삭제는 당사자만, 친구가 아니면 404 FRIEND_NOT_FOUND",
+        "동시성 통합 테스트: 교차 요청 동시(하나만 PENDING), 수락/취소 동시(하나만 성공), 보낸 대기 한도 동시(50을 넘지 않음)",
+        "오류는 ApiException(한국어 메시지), SQL은 Repository에만 ?로 바인딩",
+        "cd backend && ./gradlew test 통과, npm run verify 통과"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "FriendTest 13개 통과(교차·수락/취소·대기 한도 동시 포함)"
+    },
+    {
+      "id": "US-002",
+      "title": "친구 목록 화면",
+      "description": "frontend/js/friends.js로 친구 창(친구·받은 요청·보낸 요청·친구 추가)을 만들고 창문·게시판에 [친구] 진입점과 노란 별을 단다. 서버 연결 모드에서만 보인다.",
+      "acceptanceCriteria": [
+        "창문 패널·게시판 패널의 [친구] 버튼이 가운데 모달 친구 창을 연다(새 퀵바 없음). 체험판(서버 없음)에는 버튼이 없다",
+        "받은 요청이 있으면 [친구] 버튼과 받은 요청 탭에 노란 별 ✦, 창문 가구에 노란 별. 숫자·빨간 점·접속 상태 표시 없음",
+        "수락·거절·취소·삭제(창 안 확인 카드) 뒤 GET /friends로 목록을 다시 받는다. 불러오기 실패는 '친구 목록을 불러오지 못했어요'와 [다시 시도]이고 0명으로 보이지 않는다",
+        "친구 추가: 내 친구 번호 복사, 번호 붙여넣기 → 닉네임 확인 카드 → [친구 요청 보내기]. 입력 안내에 '계정 복구 코드는 입력하지 마세요'. 최근 광장·모닥불에서 만난 사람(나·친구·나간 참여자 제외)에 [친구 요청]",
+        "fakeServer에 /friends 경로를 더하고 scenarios.test.js에 a.ev 방식 테스트를 추가한다",
+        "npm run verify 통과"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "friends.js, 창문·게시판 [친구], 노란 별, 친구 추가(번호·최근 만난 사람). scenarios 친구 창 4개"
+    },
+    {
+      "id": "US-003",
+      "title": "친구 이웃집과 서버 친구 권한",
+      "description": "마을 집 8채를 친구가 된 순서의 친구로 채우고(무작위 광장 발언자 제거), 공개 번호로 방문하는 공통 경로를 만들며, 서버는 방문·추천을 친구에게만 허용한다.",
+      "acceptanceCriteria": [
+        "GET /neighbors/{publicId}와 POST /neighbors/{publicId}/recommendation은 친구가 아니면 403 FRIEND_REQUIRED(없는 번호 404, 내 집 400은 그대로)",
+        "추천은 친구 행을 FOR SHARE로 잠근 채 넣는다. 삭제 뒤 추천 403, 이미 받은 추천은 /me/recommendation에 남고 확인된다. 삭제/추천 동시 테스트",
+        "NeighborTest의 기존 테스트는 친구 관계를 만든 뒤 그대로 통과한다(책 자격·집마다 한 권·닉네임 공개·집 주인 확인 회귀)",
+        "화면: 집 8채 = GET /friends 친구 앞 8명(서버 순서), 나머지 빈 집. 빈 집을 누르면 친구 창. 명단 실패면 빈 집 클릭에 실패 문구와 다시 불러오기. 마을에 있는 동안 집 주인을 바꾸지 않는다",
+        "serverVisitHouse(pid) 하나로 지도 집과 친구 목록 [집 방문]이 같은 검증을 거친다. 9번째 친구도 슬롯을 바꾸지 않고 방문한다. 내 방에서 목록 방문은 마을에 들어간 뒤 방문한다",
+        "방문 중 추천이 403이면 창을 닫고 안내 뒤 마을로 돌아간다. 서버 연결 모드의 추천 캐시 키는 공개 번호이고 로그인 때 서버 파생 캐시(S.recommendations·친구·집 명단)를 비운다",
+        "npm run verify 통과, cd backend && ./gradlew test 통과, npm run e2e(친구 창 겹침 점검 포함)"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "NeighborService 친구 확인(방문 isFriend, 추천 lockFriend FOR SHARE), 화면 친구 앞 8명·visitFriend·markHouseGone. NeighborTest 15개(삭제/추천·요청/추천 동시 포함). 실제 서버 두 브라우저 흐름 확인. 구현 중 발견: 상대가 다른 기기에서 수락해도 예전 명단을 써서 집이 비어 있었다 → 마을에 들어갈 때마다 목록을 새로 받는다(테스트 추가)"
+    },
+    {
+      "id": "US-004",
+      "title": "계정 복구·백업 회귀와 문서",
+      "description": "복구 코드 로그인 뒤 친구가 남고 책장 JSON 복원이 친구 관계를 만들지 않는 것을 확인하고 문서를 갱신한다.",
+      "acceptanceCriteria": [
+        "RecoveryCodeTest: 다른 기기에서 복구 코드로 로그인하면 GET /friends가 같은 친구를 돌려준다",
+        "BackupTest: 내보내기 파일에 친구 관계가 없고 가져오기가 friendship 행을 바꾸지 않는다",
+        "DECISIONS #107(2026-11-29, #81 ①② 대체·#62 권한을 친구로 좁힘), SPEC·FEATURE_DEFINITION·FEATURE_GUIDE·DATA_API·README·backend/README·frontend/EDITING 갱신",
+        "npm run verify 통과, cd backend && ./gradlew test 통과"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "RecoveryCodeTest 친구 유지, BackupTest 친구 관계 미포함·미변경, 문서 갱신"
+    }
+  ]
+}

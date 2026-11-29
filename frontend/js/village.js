@@ -70,10 +70,12 @@ const vilList = () =>
     left: roomLeft(n),
     opens: n.opensAt ? mmdd(n.opensAt) : '',
   }));
-function enterVillage() {
+// after: 마을 장면이 다 그려진 뒤 부를 함수(친구 창의 [집 방문]이 내 방에서 친구 집으로 갈 때)
+// fresh: 서버 연결 모드에서 방금 친구 목록을 받았다(들어갈 때마다 새로 받아 다른 기기의 수락·삭제도 반영한다)
+function enterVillage(after, fresh) {
   if (VIEW === 'village') return;
-  if (API.enabled && !HOUSE.at) {
-    refreshNeighborHouses().then(enterVillage); // 마을의 집에 살 사람을 먼저 정한다 (neighbor-server.js)
+  if (API.enabled && !fresh) {
+    refreshNeighborHouses().then(() => enterVillage(after, true)); // 마을의 집에 살 사람을 먼저 정한다 (neighbor-server.js)
     return;
   }
   closePanel();
@@ -99,6 +101,7 @@ function enterVillage() {
     buildSr();
     render();
     w.classList.remove('fading');
+    if (typeof after === 'function') after();
   }, 260);
 }
 function leaveVillage() {
@@ -265,6 +268,7 @@ function boardPanel() {
       ? sec('열린 방', 'OPEN') + sec('곧 열릴 방', 'SOON') + sec('지난 방', 'CLOSED')
       : '<p class="muted">지금 열린 공유방이 없어요.</p>') +
     '<button class="primary" data-act="newRoom" style="width:100%;margin-top:10px">모닥불 피우기</button>' +
+    friendsButtonHtml() + // 서버 연결 모드에서만 (결정 #107)
     joinCodeHtml() +
     '<p class="muted" style="margin-top:10px">공유방 기록은 종료 후 7일 동안만 보관돼요. 모닥불이 작아지다 꺼지면 사라져요.</p>'
   );

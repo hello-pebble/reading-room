@@ -82,6 +82,19 @@ function fakeServer() {
     codes: {}, // 이전 코드 → {user, expires(서버 시각 ms)}
     recovery: {}, // 복구 코드 → 계정 (계정마다 하나, 만료 없음, 결정 #104)
     recs: {}, // 집 주인 번호(user.id) → 확인 전 추천 {id, fromUid, book, at}
+    // 친구 관계 (결정 #107): 두 사람 사이 하나 {lo, hi, requester, status: PENDING|ACCEPTED|ENDED, at, acceptedAt, endedAt}
+    pairs: [],
+    friendsDown: false, // true면 GET /friends가 서버 오류
+    pairOf(u1, u2) { const lo = Math.min(u1, u2), hi = Math.max(u1, u2); return srv.pairs.find((p) => p.lo === lo && p.hi === hi); },
+    // 두 계정을 친구로 만들어 둔다 (나중에 부른 쪽이 마을의 뒤 집)
+    seedFriend(l1, l2) {
+      const a = users[l1], b = users[l2], t = srv.now() + srv.pairs.length;
+      srv.pairs.push({ lo: Math.min(a.id, b.id), hi: Math.max(a.id, b.id), requester: a.id, status: 'ACCEPTED', at: t, acceptedAt: t });
+    },
+    seedFriendRequest(fromLabel, toLabel) {
+      const a = users[fromLabel], b = users[toLabel];
+      srv.pairs.push({ lo: Math.min(a.id, b.id), hi: Math.max(a.id, b.id), requester: a.id, status: 'PENDING', at: srv.now() });
+    },
     // fromLabel 계정이 toLabel 계정의 집에 그 계정의 책을 꽂아 둔다
     seedRecommendation(fromLabel, toLabel, bookTitle) {
       const from = users[fromLabel], to = users[toLabel], bk = (from.books || []).find((b) => b.title === bookTitle);
@@ -319,12 +332,56 @@ function fakeServer() {
           return res(201, { id: msg.id, publicId: user.publicId, nickname: user.nickname, avatar: {}, content, page: msg.page, createdAt: iso(t), mine: true, left: false });
         }
       }
+      // 친구 (결정 #107): 사람과 요청은 상대 공개 번호로 가리킨다
+      if (path.startsWith('/friends')) {
+        const byPid = (pid) => Object.values(users).find((u) => u.publicId === String(pid || '').toLowerCase());
+        const person = (u) => ({ publicId: u.publicId, nickname: u.nickname, avatar: {} });
+        const rel = (p) => (!p || p.status === 'ENDED' ? 'NONE' : p.status === 'ACCEPTED' ? 'FRIEND' : p.requester === user.id ? 'SENT' : 'RECEIVED');
+        const otherOf = (p) => Object.values(users).find((u) => u.id === (p.lo === user.id ? p.hi : p.lo));
+        const mine = srv.pairs.filter((p) => p.lo === user.id || p.hi === user.id);
+        if (method === 'GET' && path === '/friends') {
+          if (srv.friendsDown) return res(500, { error: 'INTERNAL', message: '잠시 뒤 다시 시도해 주세요' });
+          const pend = (sent) => mine.filter((p) => p.status === 'PENDING' && (p.requester === user.id) === sent).map((p) => ({ ...person(otherOf(p)), requestedAt: iso(p.at) }));
+          return res(200, { friends: mine.filter((p) => p.status === 'ACCEPTED').sort((x, y) => x.acceptedAt - y.acceptedAt).map((p) => ({ ...person(otherOf(p)), since: iso(p.acceptedAt) })),
+            received: pend(false), sent: pend(true) });
+        }
+        const pid = path === '/friends/requests' ? body.publicId : path === '/friends/lookup' || path.startsWith('/friends/lookup?') ? decodeURIComponent((path.split('publicId=')[1] || '')) : path.split('/')[path.startsWith('/friends/requests/') ? 3 : 2];
+        const o = byPid(pid);
+        if (!o) return res(404, { error: 'USER_NOT_FOUND', message: '그 번호의 사람을 찾을 수 없어요. 친구 번호를 다시 확인해 주세요' });
+        if (o.id === user.id) return res(400, { error: 'SELF_FRIEND', message: '내 번호예요. 친구의 번호를 넣어 주세요' });
+        const p = srv.pairOf(user.id, o.id), t = srv.now();
+        if (method === 'GET') return res(200, { ...person(o), relation: rel(p) });
+        if (method === 'POST' && path === '/friends/requests') {
+          if (rel(p) === 'SENT') return res(200, { ...person(o), relation: 'SENT' });
+          if (rel(p) === 'FRIEND') return res(409, { error: 'ALREADY_FRIENDS', message: '이미 친구예요' });
+          if (rel(p) === 'RECEIVED') return res(409, { error: 'REQUEST_RECEIVED', message: '상대가 먼저 친구 요청을 보냈어요. 받은 요청에서 수락해 주세요' });
+          if (p && t - p.endedAt < 86400000) return res(429, { error: 'FRIEND_COOLDOWN', message: '이 사람에게는 하루 뒤에 다시 요청할 수 있어요' });
+          if (p) Object.assign(p, { requester: user.id, status: 'PENDING', at: t, acceptedAt: null, endedAt: null });
+          else srv.pairs.push({ lo: Math.min(user.id, o.id), hi: Math.max(user.id, o.id), requester: user.id, status: 'PENDING', at: t });
+          return res(201, { ...person(o), relation: 'SENT' });
+        }
+        const gone = () => res(404, { error: 'REQUEST_NOT_FOUND', message: '이미 처리된 요청이에요. 목록을 새로 확인해 주세요' });
+        if (method === 'POST' && /\/accept$/.test(path)) {
+          if (rel(p) !== 'RECEIVED') return gone();
+          Object.assign(p, { status: 'ACCEPTED', acceptedAt: t });
+          return res(200, { ...person(o), since: iso(t) });
+        }
+        if (method === 'POST' && /\/reject$/.test(path)) { if (rel(p) !== 'RECEIVED') return gone(); Object.assign(p, { status: 'ENDED', endedAt: t }); return res(204); }
+        if (method === 'DELETE' && path.startsWith('/friends/requests/')) { if (rel(p) !== 'SENT') return gone(); Object.assign(p, { status: 'ENDED', endedAt: t }); return res(204); }
+        if (method === 'DELETE') {
+          if (rel(p) !== 'FRIEND') return res(404, { error: 'FRIEND_NOT_FOUND', message: '친구 목록에 없는 사람이에요' });
+          Object.assign(p, { status: 'ENDED', endedAt: t });
+          return res(204);
+        }
+      }
       // 이웃집 책 추천 (집은 공개 번호로 가리킨다. 한 집에 확인 전 추천은 하나, 꽂은 책은 꽂은 사람에게만 보인다)
       const recBook = (b) => ({ isbn: b.isbn, title: b.title, author: b.author, coverUrl: b.coverUrl });
       if ((m = path.match(/^\/neighbors\/([^/]+)(\/recommendation)?$/))) {
         const house = Object.values(users).find((u) => u.publicId === m[1].toLowerCase());
         if (!house) return res(404, { error: 'HOUSE_NOT_FOUND', message: '그 집을 찾을 수 없어요' });
         if (house.id === user.id) return res(400, { error: 'OWN_HOUSE', message: '내 집에는 추천할 수 없어요' });
+        const fp = srv.pairOf(user.id, house.id);
+        if (!fp || fp.status !== 'ACCEPTED') return res(403, { error: 'FRIEND_REQUIRED', message: '친구의 집에만 들어갈 수 있어요' });
         const rec = srv.recs[house.id];
         if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null });
         if (method === 'POST' && m[2]) {

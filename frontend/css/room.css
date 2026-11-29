@@ -188,8 +188,10 @@
   border-radius: 3px;
   flex: none;
 }
+/* 탭(창문 소식·책장·친구 창): 좁은 폰에서는 글자를 꺾지 않고 탭을 다음 줄로 넘긴다 */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 10px 0;
 }
@@ -197,6 +199,7 @@
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 14px;
+  white-space: nowrap;
 }
 .tabs button.on {
   background: var(--ink);

@@ -62,4 +62,5 @@ CSS는 `common.css` → `room.css` → `village.css` → `shared-room.css` → `
 - 현재 프론트 저장소는 `localStorage`의 `myroom-proto-v1`이다. 서버 연결은 주소 끝 `?api=http://localhost:8080`으로 켜는 "서버 연결 모드"이고(1단계: 개발용 로그인·닉네임·내 정보, 결정 #71 / 4단계: 책·메모·완독/포기 #72, 스탠드 타이머 #73, 달력·월 목표 #75, 광장 대화 #76, 공유방 5‑1 #77·5‑2 #78·5‑3 #79·5‑4 #80, 이웃집 #81), 나머지 기능은 아직 `localStorage`로 동작한다. 서버 확인 방법은 `backend/README.md`의 "화면과 함께 실행"을 본다.
 - 코드 모양은 한 줄이 120자를 넘지 않게 Prettier로 정리해 둔 상태다. 고친 뒤 모양이 흐트러졌으면 저장소 루트에서 `npx prettier@3 --single-quote --print-width 120 --write "frontend/js/*.js" "frontend/css/*.css"`로 다시 정리한다(저장소에 설치하지 않고 그때그때 내려받아 쓴다). 긴 문자열·HTML 조각은 그대로 길 수 있다.
 - 창 맨 아래에 붙는 버튼 줄(`.foot`)은 **창의 마지막 요소로 한 번만** 쓴다. 카드(`.card`) 안에는 넣지 않고(들어가 있어도 `.card .foot`은 일반 버튼 줄로 보이게 해 두었다), 그 뒤에 다른 내용을 잇지 않는다. 카드 안 버튼은 `<button style="width:100%">`처럼 일반 버튼으로 둔다. 새 창을 만들면 `npm run verify`(구조 검사)와 `npm run e2e`(창 모양 점검)가 이 규칙과 겹침·넘침을 본다.
+- 창 안의 탭은 `<div class="tabs">` 안 버튼으로 만든다(`room.css`). 좁은 폰에서는 탭이 다음 줄로 넘어가고 글자는 한 줄로 남는다(`flex-wrap`·`white-space: nowrap`). e2e 창 모양 점검은 폰 화면을 흔한 가장 좁은 폭 **360px**로 열어 탭 글자가 꺾이지 않는지도 본다.
 - 수정 후 저장소 루트에서 `npm run verify`를 실행한다. 화면 모양도 바꿨다면 `npm run e2e`와 브라우저에서 PC·폰 폭을 확인한다.

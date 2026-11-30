@@ -246,9 +246,10 @@ header.top {
   display: flex;
   animation: fade 0.15s ease;
 }
+/* 배경의 어두운 색만 서서히. 투명도로 페이드하면 그 안의 창까지 비쳐 보였다 (결정 #115) */
 @keyframes fade {
   from {
-    opacity: 0;
+    background-color: transparent;
   }
 }
 aside.panel {
@@ -371,10 +372,10 @@ aside.panel::-webkit-scrollbar-button {
   color: var(--danger);
   border-color: var(--danger);
 }
+/* 창은 처음부터 불투명하게, 살짝 올라오기만 한다 */
 @keyframes pop {
   from {
     transform: translateY(8px) scale(0.98);
-    opacity: 0;
   }
 }
 .panel-head {

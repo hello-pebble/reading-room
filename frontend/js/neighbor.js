@@ -81,6 +81,14 @@ function giftCard(g) {
 function neighborShelfPanel() {
   const n = neighborNow();
   if (!n) return head('이웃집');
+  // 친구가 아닌 이웃의 집에도 책을 추천할 수 있고(결정 #114), 아래에 그 자리에서 보내는 [친구 요청]이 붙는다 (결정 #113)
+  const fr =
+    API.enabled && NB_GUEST && NB_GUEST.friend === false
+      ? `<div class="row nbfr"><span class="muted grow">${esc(n.name)}님과는 아직 친구가 아니에요</span>${frAskButton(NB_GUEST.pid, '친구 요청 보내기')}</div>`
+      : '';
+  return neighborShelfBody(n) + fr;
+}
+function neighborShelfBody(n) {
   const gift = S.recommendations[n.id];
   if (API.enabled && n.occupied && !gift)
     return head(esc(n.name) + '의 책장') + '<p>이미 책이 꽂혀 있어요. 집 주인이 확인하면 다시 추천할 수 있어요.</p>';

@@ -11,6 +11,32 @@ function frReset() {
   FR.err = false;
 }
 const frHasNew = () => API.enabled && FR.received.length > 0;
+// 그 사람과 나의 관계 (친구 창 밖의 [친구 요청] 버튼이 쓴다, 결정 #113)
+const frRelation = (pid) =>
+  (FR.list || []).some((p) => p.publicId === pid) ? 'FRIEND' : FR.sent.some((p) => p.publicId === pid) ? 'SENT' : FR.received.some((p) => p.publicId === pid) ? 'RECEIVED' : 'NONE';
+// 광장 이름을 눌렀을 때: 친구 창의 친구 추가 탭에 그 사람 카드를 띄운다(번호 없이 찾기와 같은 카드)
+async function frOpenPerson(pid) {
+  if (!API.enabled || !pid) return;
+  openFriends('add');
+  try {
+    const found = await API.get('/friends/lookup?publicId=' + encodeURIComponent(pid));
+    if (panelOpen === 'friends') {
+      panelView.found = found;
+      renderPanel();
+    }
+  } catch (e) {
+    toast(e.message);
+  }
+}
+// 친구 창 밖에서 쓰는 [친구 요청] 자리: 관계에 맞는 버튼이나 문구
+function frAskButton(pid, label) {
+  if (!API.enabled || !pid || (S.user && pid === S.user.publicId)) return '';
+  const r = frRelation(pid);
+  if (r === 'FRIEND') return '<span class="muted">친구</span>';
+  if (r === 'SENT') return '<span class="muted">요청 보냄</span>';
+  if (r === 'RECEIVED') return `<button data-act="frAccept" data-pid="${esc(pid)}">요청 수락</button>`;
+  return `<button data-act="frAsk" data-pid="${esc(pid)}">${label || '친구 요청'}</button>`;
+}
 const frStar = () => (frHasNew() ? ' <span class="vstar" aria-label="새 친구 요청">✦</span>' : '');
 
 // 서버의 친구·받은 요청·보낸 요청을 한 번에 받는다. 실패하면 err(0명으로 보이지 않게 한다)
@@ -32,7 +58,8 @@ function loadFriends() {
     .finally(() => {
       FR.p = null;
       render();
-      if (panelOpen === 'friends') renderPanel();
+      if (panelOpen === 'friends' || panelOpen === 'neighborShelf') renderPanel(); // 이웃집의 [친구 요청]도 관계를 다시 그린다
+      if (typeof renderCampModal === 'function') renderCampModal(); // 모닥불 참여자 명단의 [친구 요청]
     });
   return FR.p;
 }
@@ -133,10 +160,10 @@ function frAddHtml() {
   const f = panelView.found;
   const recent = FR.list === null ? [] : frRecent();
   return (
-    `<label>내 친구 번호</label><div class="row"><input id="frMine" readonly value="${esc((S.user && S.user.publicId) || '')}" aria-label="내 친구 번호"><button data-act="frCopy">복사</button></div>` +
+    `<label>내 친구 번호</label><div class="row"><input id="frMine" readonly value="${esc((S.user && (S.user.friendCode || S.user.publicId)) || '')}" aria-label="내 친구 번호"><button data-act="frCopy">복사</button></div>` +
     '<p class="muted">이 번호를 친구에게 알려 주세요. 번호로는 로그인할 수 없어요.</p>' +
-    `<label for="frPid">친구 번호</label><div class="row"><input id="frPid" autocomplete="off" spellcheck="false" placeholder="친구가 알려 준 번호" value="${esc(panelView.q || '')}"><button data-act="frFind">찾기</button></div>` +
-    '<p class="muted">친구가 알려 준 번호를 붙여 넣어 주세요. 계정 복구 코드는 입력하지 마세요.</p>' +
+    `<label for="frPid">친구 번호</label><div class="row"><input id="frPid" autocomplete="off" spellcheck="false" placeholder="6자리 (예: K7M2QX)" maxlength="40" value="${esc(panelView.q || '')}"><button data-act="frFind">찾기</button></div>` +
+    '<p class="muted">친구가 알려 준 6자리 번호를 적어 주세요. 계정 복구 코드는 입력하지 마세요.</p>' +
     (panelView.err ? `<p class="err" role="alert">${esc(panelView.err)}</p>` : '') +
     (f
       ? `<div class="card" id="frFound">${frRow(f, '')}${
@@ -159,11 +186,12 @@ async function frFind() {
   panelView.found = null;
   panelView.err = '';
   if (!q) {
-    panelView.err = '친구 번호를 붙여 넣어 주세요';
+    panelView.err = '친구 번호를 적어 주세요';
     return renderPanel();
   }
   try {
-    panelView.found = await API.get('/friends/lookup?publicId=' + encodeURIComponent(q));
+    // 6자리면 친구 번호(결정 #113), 아니면 예전 긴 번호(공개 번호)
+    panelView.found = await API.get('/friends/lookup?' + (/^[A-Za-z0-9]{6}$/.test(q) ? 'code=' : 'publicId=') + encodeURIComponent(q));
   } catch (e) {
     panelView.err = e.message;
   }
@@ -184,7 +212,7 @@ async function frDo(fn, ok) {
   }
 }
 function frCopy() {
-  const pid = (S.user && S.user.publicId) || '';
+  const pid = (S.user && (S.user.friendCode || S.user.publicId)) || '';
   const manual = () => {
     const i = document.getElementById('frMine');
     if (i) i.select();

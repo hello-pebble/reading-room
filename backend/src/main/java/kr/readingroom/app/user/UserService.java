@@ -84,7 +84,7 @@ public class UserService {
         try {
             return new UserResponse(r.get("id", Long.class), r.get("public_id", String.class), r.get("nickname", String.class),
                     json.readValue(r.get("avatar", String.class), AvatarResponse.class), r.get("needs_nickname", Boolean.class),
-                    Db.instant(r, "recovery_code_at"));
+                    Db.instant(r, "recovery_code_at"), r.get("friend_code", String.class));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }

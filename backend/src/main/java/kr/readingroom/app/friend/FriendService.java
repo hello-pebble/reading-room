@@ -48,8 +48,9 @@ public class FriendService {
         return new FriendsResponse(fs, pending(userId, false), pending(userId, true));
     }
 
-    public PersonResponse lookup(long userId, String publicId) {
-        Record other = other(userId, publicId);
+    /** 친구 번호(code, 6자리) 또는 공개 번호(publicId)로 찾는다 */
+    public PersonResponse lookup(long userId, String publicId, String code) {
+        Record other = code != null ? byCode(userId, code) : other(userId, publicId);
         long o = other.get("id", Long.class);
         Record pair = friends.findPair(Math.min(userId, o), Math.max(userId, o));
         return person(other, relation(pair, userId));
@@ -149,9 +150,19 @@ public class FriendService {
     }
 
     /** 상대(공개 번호): 모양이 틀리거나 없으면 404, 나 자신이면 400 */
+    private Record byCode(long userId, String code) {
+        String c = code.trim().toUpperCase();
+        Record u = c.matches("[A-Z0-9]{6}") ? friends.findUserByCode(c) : null;
+        return mine(userId, u);
+    }
+
     private Record other(long userId, String publicId) {
         UUID id = PublicId.parse(publicId);
         Record u = id == null ? null : friends.findUser(id);
+        return mine(userId, u);
+    }
+
+    private static Record mine(long userId, Record u) {
         if (u == null) throw new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "그 번호의 사람을 찾을 수 없어요. 친구 번호를 다시 확인해 주세요");
         if (u.get("id", Long.class) == userId) throw new ApiException(HttpStatus.BAD_REQUEST, "SELF_FRIEND", "내 번호예요. 친구의 번호를 넣어 주세요");
         return u;

@@ -30,7 +30,7 @@ class NeighborTest extends ApiTestBase {
 
     private final List<Long> made = new ArrayList<>();
 
-    /** 방문·추천은 친구만 된다(결정 #107). 이 클래스의 사람들은 서로 친구로 시작하고, 친구가 아닌 사람은 stranger()로 만든다. */
+    /** 이 클래스의 사람들은 서로 친구로 시작하고, 친구가 아닌 사람은 stranger()로 만든다(방문·추천은 누구나 된다, 결정 #114). */
     @Override
     protected long newUser(String label) throws Exception {
         long u = stranger(label);
@@ -49,53 +49,47 @@ class NeighborTest extends ApiTestBase {
     }
 
     @Test
-    void onlyFriendsCanVisitOrRecommend() throws Exception {
+    void anyoneCanVisitAndRecommendEvenIfNotFriends() throws Exception {
         long a = newUser("alice"), s = stranger("sam");
         long bk = book(a, "데미안", "DONE");
-        mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FRIEND_REQUIRED"));
-        mvc.perform(POST(a, house("sam"), Map.of("bookId", bk))).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FRIEND_REQUIRED"));
-        mvc.perform(POST(a, "/friends/requests", Map.of("publicId", pid("sam")))).andExpect(status().isCreated());
-        mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isForbidden());                          // 요청만으로는 안 된다
-        mvc.perform(GET(s, "/neighbors/" + pid("alice"))).andExpect(status().isForbidden());
+        // 친구가 아니어도 집에 들어가고 책을 추천한다 (결정 #114). friend로 친구인지만 알려 준다
+        mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isOk()).andExpect(jsonPath("$.friend").value(false))
+                .andExpect(jsonPath("$.nickname").value("sam"));
+        mvc.perform(POST(a, house("sam"), Map.of("bookId", bk))).andExpect(status().isCreated());
+        mvc.perform(GET(s, "/me/recommendation")).andExpect(status().isOk()).andExpect(jsonPath("$.fromNickname").value("alice"));
         mvc.perform(GET(a, "/neighbors/00000000-0000-4000-8000-000000000000")).andExpect(status().isNotFound());    // 없는 번호는 그대로 404
         mvc.perform(GET(a, "/neighbors/" + pid("alice"))).andExpect(status().isBadRequest());                       // 내 집은 그대로 400
-        mvc.perform(POST(s, "/friends/requests/" + pid("alice") + "/accept", Map.of())).andExpect(status().isOk());
-        mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isOk());
-        mvc.perform(POST(a, house("sam"), Map.of("bookId", bk))).andExpect(status().isCreated());
+        mvc.perform(POST(a, house("alice"), Map.of("bookId", bk))).andExpect(status().isBadRequest());
     }
 
     @Test
-    void deletingAFriendStopsNewVisitsButKeepsTheBookAlreadyGiven() throws Exception {
+    void randomNeighborsAreOtherPeopleWhoAreNotMeOrMyFriends() throws Exception {
+        long a = newUser("alice"), b = newUser("bobby");   // 둘은 친구
+        stranger("sam");
+        stranger("tom");
+        dsl.execute("update app_user set nickname_chosen_at = null where nickname = 'tom'");   // 닉네임을 아직 정하지 않은 사람은 빼고
+        var list = body(mvc.perform(GET(a, "/neighbors/random?limit=8")).andExpect(status().isOk()).andReturn());
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).get("publicId").asText()).isEqualTo(pid("sam"));
+        assertThat(list.get(0).get("nickname").asText()).isEqualTo("sam");
+        assertThat(list.get(0).has("avatar")).isTrue();
+        assertThat(list.get(0).has("id")).isFalse();   // 내부 id는 내보내지 않는다
+        for (int i = 0; i < 12; i++) stranger("p" + i);
+        assertThat(body(mvc.perform(GET(a, "/neighbors/random?limit=8")).andReturn())).hasSize(8);
+        assertThat(body(mvc.perform(GET(a, "/neighbors/random?limit=99")).andReturn())).hasSize(8);   // 집은 8채
+    }
+
+    @Test
+    void deletingAFriendKeepsTheBookAlreadyGiven() throws Exception {
         long a = newUser("alice"), b = newUser("bobby");
         long bk = book(a, "데미안", "DONE");
         mvc.perform(POST(a, house("bobby"), Map.of("bookId", bk))).andExpect(status().isCreated());
         mvc.perform(DELETE(b, "/friends/" + pid("alice"))).andExpect(status().isNoContent());
-        mvc.perform(GET(a, "/neighbors/" + pid("bobby"))).andExpect(status().isForbidden());
+        mvc.perform(GET(a, "/neighbors/" + pid("bobby"))).andExpect(jsonPath("$.friend").value(false));   // 친구가 아니게 된다
         mvc.perform(GET(b, "/me/recommendation")).andExpect(status().isOk()).andExpect(jsonPath("$.book.title").value("데미안"))
                 .andExpect(jsonPath("$.fromNickname").value("alice"));                                                 // 이미 받은 추천은 남는다
         mvc.perform(POST(b, "/me/recommendation/confirm", Map.of())).andExpect(status().isNoContent());
-        mvc.perform(POST(a, house("bobby"), Map.of("bookId", bk))).andExpect(status().isForbidden());              // 칸이 비어도 새 추천은 안 된다
-    }
-
-    @Test
-    void deleteAndRecommendAtOnceNeverLeaveARecommendationAfterAFinishedDelete() throws Exception {
-        for (int round = 0; round < 6; round++) {
-            long a = stranger("a" + round), b = stranger("b" + round);
-            friend(a, b);
-            long bk = book(a, "책" + round, "DONE");
-            String to = "/neighbors/" + publicId(b) + "/recommendation";
-            var pool = Executors.newFixedThreadPool(2);
-            List<Callable<Integer>> calls = List.of(
-                    () -> mvc.perform(POST(a, to, Map.of("bookId", bk))).andReturn().getResponse().getStatus(),
-                    () -> mvc.perform(DELETE(b, "/friends/" + publicId(a))).andReturn().getResponse().getStatus());
-            List<Integer> st = new ArrayList<>();
-            for (var f : pool.invokeAll(calls)) st.add(f.get());
-            pool.shutdown();
-            assertThat(st.get(1)).isEqualTo(204);
-            assertThat(st.get(0)).isIn(201, 403);                                   // 교착·500 없이 둘 중 하나
-            int open = dsl.fetchOne("select count(*) as n from neighbor_recommendation where to_user = ?", b).get("n", Integer.class);
-            assertThat(open).isEqualTo(st.get(0) == 201 ? 1 : 0);
-        }
+        mvc.perform(POST(a, house("bobby"), Map.of("bookId", bk))).andExpect(status().isCreated());                // 친구가 아니어도 칸이 비면 다시 추천한다 (결정 #114)
     }
 
     @Test

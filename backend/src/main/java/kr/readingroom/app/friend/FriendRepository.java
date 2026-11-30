@@ -27,6 +27,11 @@ public class FriendRepository {
         return dsl.fetchOne("select u.id, " + PERSON + "from app_user u where u.public_id = ?::uuid and u.status = 'ACTIVE'", publicId.toString());
     }
 
+    /** 6자리 친구 번호로 찾는다 (결정 #113) */
+    public Record findUserByCode(String code) {
+        return dsl.fetchOne("select u.id, " + PERSON + "from app_user u where u.friend_code = ? and u.status = 'ACTIVE'", code);
+    }
+
     public String publicIdOf(long userId) {
         return dsl.fetchOne("select public_id::text as p from app_user where id = ?", userId).get("p", String.class);
     }
@@ -72,14 +77,9 @@ public class FriendRepository {
         return dsl.fetchOne("select count(*) as n from friendship where requester = ? and status = 'PENDING'", userId).get("n", Integer.class);
     }
 
-    /** 친구(수락됨)인지. 방문처럼 잠글 필요가 없을 때 */
+    /** 친구(수락됨)인지 */
     public boolean isFriend(long lo, long hi) {
         return dsl.fetchOne("select 1 from friendship where user_lo = ? and user_hi = ? and status = 'ACCEPTED'", lo, hi) != null;
-    }
-
-    /** 친구인지 확인하면서 행을 FOR SHARE로 잡는다: 같은 트랜잭션의 추천이 끝날 때까지 삭제가 기다리고, 삭제가 먼저 끝났으면 바뀐 행을 다시 보고 false */
-    public boolean lockFriend(long lo, long hi) {
-        return dsl.fetchOne("select 1 from friendship where user_lo = ? and user_hi = ? and status = 'ACCEPTED' for share", lo, hi) != null;
     }
 
     /** 친구가 된 순(같으면 관계 행 순). 마을 집 순서다 */

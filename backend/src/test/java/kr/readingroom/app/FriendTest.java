@@ -66,6 +66,22 @@ class FriendTest extends ApiTestBase {
     }
 
     @Test
+    void everyoneHasAShortFriendCodeAndCanBeFoundByIt() throws Exception {
+        long a = newUser("alice"), b = newUser("bob");
+        String code = body(mvc.perform(GET(b, "/me")).andExpect(status().isOk()).andReturn()).get("friendCode").asText();
+        assertThat(code).matches("[A-HJ-NP-Z2-9]{6}");   // 헷갈리는 0·O·1·I 없이 6자리
+        assertThat(body(mvc.perform(GET(a, "/me")).andReturn()).get("friendCode").asText()).isNotEqualTo(code);
+        // 소문자·앞뒤 공백도 찾는다. 찾은 사람은 공개 번호로 요청한다
+        mvc.perform(as(a, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/friends/lookup").param("code", " " + code.toLowerCase() + " "))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value(publicId(b))).andExpect(jsonPath("$.nickname").value("bob"))
+                .andExpect(jsonPath("$.relation").value("NONE"));
+        mvc.perform(GET(a, "/friends/lookup?code=ZZZZZZ")).andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("USER_NOT_FOUND"));
+        String mine = body(mvc.perform(GET(a, "/me")).andReturn()).get("friendCode").asText();
+        mvc.perform(GET(a, "/friends/lookup?code=" + mine)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("SELF_FRIEND"));
+        assertThat(dsl.fetchCount(dsl.selectFrom("app_user").where("friend_code is null"))).isZero();
+    }
+
+    @Test
     void duplicateAndCrossingRequestsDoNotMakeSecondRowOrAutoAccept() throws Exception {
         long a = newUser("alice"), b = newUser("bobby");
         ask(a, b, 201);

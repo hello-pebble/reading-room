@@ -20,6 +20,15 @@ public class NeighborRepository {
         return dsl.fetchOne("select id, public_id::text as public_id, nickname from app_user where public_id = ?::uuid and status = 'ACTIVE'", publicId.toString());
     }
 
+    /** 무작위 이웃: 닉네임을 정한 다른 사람 중 나와 내 친구를 뺀 limit명.
+     *  ponytail: order by random()은 사용자 전체를 훑는다. 사용자가 수만 명이 되면 표본(tablesample)이나 미리 섞어 둔 목록으로 바꾼다 */
+    public org.jooq.Result<Record> random(long userId, int limit) {
+        return dsl.fetch("select public_id::text as public_id, nickname, avatar::text as avatar from app_user u "
+                + "where u.status = 'ACTIVE' and u.nickname_chosen_at is not null and u.id <> ? "
+                + "and not exists (select 1 from friendship f where f.status = 'ACCEPTED' and f.user_lo = least(u.id, ?) and f.user_hi = greatest(u.id, ?)) "
+                + "order by random() limit ?", userId, userId, userId, limit);
+    }
+
     /** 내 책(소유 확인)의 추천에 복사할 정보와 상태 */
     public Record findOwnedBook(long bookId, long userId) {
         return dsl.fetchOne("select isbn, title, author, cover_url, status from book where id = ? and user_id = ?", bookId, userId);

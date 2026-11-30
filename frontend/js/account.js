@@ -170,7 +170,7 @@ function showAccountButtons(on) {
   acctBtn('logoutBtn').hidden = !on || !DEV_LOGIN; // 게스트는 기기가 곧 계정이라 로그아웃이 없다
 }
 function applyUser(u) {
-  S.user = { nickname: u.nickname, publicId: u.publicId, recoveryCodeAt: u.recoveryCodeAt || null }; // 핸들은 없다 (결정 #69). 다른 사람에게 보이는 번호는 publicId. 복구 코드는 만든 날만(결정 #104)
+  S.user = { nickname: u.nickname, publicId: u.publicId, friendCode: u.friendCode || '', recoveryCodeAt: u.recoveryCodeAt || null }; // 핸들은 없다 (결정 #69). 다른 사람에게 보이는 번호는 publicId. 복구 코드는 만든 날만(결정 #104)
   save();
   render();
 }

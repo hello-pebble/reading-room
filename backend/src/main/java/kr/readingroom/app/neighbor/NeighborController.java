@@ -17,6 +17,12 @@ public class NeighborController {
         this.neighbors = neighbors;
     }
 
+    /** 친구가 아닌 집에 채울 무작위 이웃 (결정 #113). 마을에 들어올 때마다 부른다 */
+    @GetMapping("/neighbors/random")
+    public java.util.List<kr.readingroom.app.neighbor.dto.NeighborPerson> random(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestParam(defaultValue = "8") int limit) {
+        return neighbors.random(uid, limit);
+    }
+
     /** 집은 그 사람의 공개 번호(무작위 UUID)로 찾는다 (결정 #69) */
     @GetMapping("/neighbors/{publicId}")
     public HouseResponse visit(@RequestAttribute(UserIdFilter.ATTR) long uid, @PathVariable String publicId) {

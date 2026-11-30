@@ -34,6 +34,8 @@ async function frOpenPerson(pid) {
     toast(e.message);
   }
 }
+// 찾은 사람의 집으로 바로 가기(친구가 아니어도 들어갈 수 있다, 결정 #114·#115)
+const frVisitButton = (pid) => `<button data-act="frVisit" data-pid="${esc(pid)}">집 방문</button>`;
 // 친구 창 밖에서 쓰는 [친구 요청] 자리: 관계에 맞는 버튼이나 문구
 function frAskButton(pid, label) {
   if (!API.enabled || !pid || (S.user && pid === S.user.publicId)) return '';
@@ -180,11 +182,11 @@ function frAddHtml() {
     (panelView.err ? `<p class="err" role="alert">${esc(panelView.err)}</p>` : '') +
     (panelView.results
       ? panelView.results.length
-        ? '<div id="frResults">' + panelView.results.map((p) => frRow(p, frAskButton(p.publicId))).join('') + '</div>'
+        ? '<div id="frResults">' + panelView.results.map((p) => frRow(p, frVisitButton(p.publicId) + frAskButton(p.publicId))).join('') + '</div>'
         : '<p class="muted">그 닉네임의 이웃을 찾지 못했어요.</p>'
       : '') +
     (f
-      ? `<div class="card" id="frFound">${frRow(f, '')}${
+      ? `<div class="card" id="frFound">${frRow(f, frVisitButton(f.publicId))}${
           f.relation === 'NONE'
             ? `<button class="primary" data-act="frAsk" data-pid="${esc(f.publicId)}" style="width:100%">친구 요청 보내기</button>`
             : `<p class="muted">${{ FRIEND: '이미 친구예요.', SENT: '요청을 보냈어요. 상대가 수락하면 친구가 돼요.', RECEIVED: '이 사람이 먼저 요청을 보냈어요. 받은 요청에서 수락해 주세요.' }[f.relation] || ''}</p>`

@@ -298,6 +298,7 @@ function rcMembersHtml(n) {
     { name: S.user.nickname + ' (나)', owner: n.owner === '나' },
     ...n.members.map((x) => ({
       name: x,
+      pid: API.enabled ? ((n.parts || []).find((p) => p.nickname === x) || {}).publicId : null,
       owner: x === n.owner,
       book:
         n.rtype !== 'OWN'
@@ -312,7 +313,7 @@ function rcMembersHtml(n) {
     rows
       .map(
         (r) =>
-          `<div class="rmem"><div class="row"><i style="width:10px;height:10px;border-radius:50%;background:${rcColor(r.name.replace(' (나)', ''))};display:inline-block;flex:none"></i><b style="font-weight:normal">${esc(r.name)}</b>${r.owner ? CROWN : ''}</div>${r.book ? `<div class="muted rbk">『${esc(r.book)}』</div>` : ''}</div>`,
+          `<div class="rmem"><div class="row"><i style="width:10px;height:10px;border-radius:50%;background:${rcColor(r.name.replace(' (나)', ''))};display:inline-block;flex:none"></i><b style="font-weight:normal">${esc(r.name)}</b>${r.owner ? CROWN : ''}</div>${r.book ? `<div class="muted rbk">『${esc(r.book)}』</div>` : ''}${r.pid ? `<div class="rfr">${frAskButton(r.pid)}</div>` : ''}</div>`,
       )
       .join('') +
     '</div>' +

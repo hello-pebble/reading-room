@@ -63,6 +63,13 @@ aside.panel.rcchat > * {
   flex-wrap: nowrap;
   align-items: center;
 }
+.rmem .rfr {
+  margin-top: 4px;
+}
+.rmem .rfr button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
 .rmem b {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -14,6 +14,20 @@ const frHasNew = () => API.enabled && FR.received.length > 0;
 // 그 사람과 나의 관계 (친구 창 밖의 [친구 요청] 버튼이 쓴다, 결정 #113)
 const frRelation = (pid) =>
   (FR.list || []).some((p) => p.publicId === pid) ? 'FRIEND' : FR.sent.some((p) => p.publicId === pid) ? 'SENT' : FR.received.some((p) => p.publicId === pid) ? 'RECEIVED' : 'NONE';
+// 광장 이름을 눌렀을 때: 친구 창의 친구 추가 탭에 그 사람 카드를 띄운다(번호 없이 찾기와 같은 카드)
+async function frOpenPerson(pid) {
+  if (!API.enabled || !pid) return;
+  openFriends('add');
+  try {
+    const found = await API.get('/friends/lookup?publicId=' + encodeURIComponent(pid));
+    if (panelOpen === 'friends') {
+      panelView.found = found;
+      renderPanel();
+    }
+  } catch (e) {
+    toast(e.message);
+  }
+}
 // 친구 창 밖에서 쓰는 [친구 요청] 자리: 관계에 맞는 버튼이나 문구
 function frAskButton(pid, label) {
   if (!API.enabled || !pid || (S.user && pid === S.user.publicId)) return '';
@@ -45,6 +59,7 @@ function loadFriends() {
       FR.p = null;
       render();
       if (panelOpen === 'friends' || panelOpen === 'neighborShelf') renderPanel(); // 이웃집의 [친구 요청]도 관계를 다시 그린다
+      if (typeof renderCampModal === 'function') renderCampModal(); // 모닥불 참여자 명단의 [친구 요청]
     });
   return FR.p;
 }

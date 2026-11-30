@@ -1863,6 +1863,47 @@ test('서버 방의 책·가져옴·개설 횟수는 서버 값: 방 이름을 �
   fin(a);
 });
 
+test('광장 이름·모닥불 명단에서 친구 요청: 광장 글의 이름을 누르면 그 사람 카드가 열리고, 모닥불 참여자 명단에는 사람마다 [친구 요청]이 있다 (결정 #113)', async () => {
+  const { srv, a } = await chatApp((s) => {
+    const r = chatRoom(s);
+    s.seed('dave', '별');
+    r.parts.push({ uid: s.users.dave.id, agreed: Date.now(), left: false });
+    s.seedPlaza('bob', '안녕하세요', 1000);
+  });
+  await enterPlaza(a);
+  await settle();
+  const who = pzLog(a).querySelector('[data-act=frWho]');
+  assert.ok(who, '다른 사람의 이름은 누를 수 있다');
+  assert.equal(who.textContent, '밥');
+  assert.equal(pzLog(a).querySelectorAll('.msg.me [data-act=frWho]').length, 0, '내 이름은 누르지 않는다');
+  who.click();
+  await settle();
+  await settle();
+  assert.equal(a.ev('panelOpen'), 'friends');
+  assert.match(a.doc.getElementById('frFound').textContent, /밥/);
+  a.click('#frFound [data-act=frAsk]');
+  await settle();
+  assert.deepEqual(calls(srv, 'POST', /^\/friends\/requests$/).at(-1).body, { publicId: srv.users.bob.publicId });
+  a.ev('closePanel()');
+  // 모닥불 참여자 명단: 밥은 요청 보냄, 별에게는 [친구 요청]
+  const n = newsOf(a)[0];
+  await openChat(a, n);
+  await settle();
+  a.ev(`panelView.sheet = 'members'; renderCampModal()`);
+  await settle();
+  const modal = a.doc.getElementById('campModalPanel');
+  assert.match(modal.textContent, /요청 보냄/);
+  const ask = modal.querySelector('[data-act=frAsk]');
+  assert.ok(ask, '아직 요청하지 않은 참여자에게는 [친구 요청]');
+  assert.equal(ask.dataset.pid, srv.users.dave.publicId);
+  ask.click();
+  await settle();
+  await settle();
+  assert.deepEqual(calls(srv, 'POST', /^\/friends\/requests$/).at(-1).body, { publicId: srv.users.dave.publicId });
+  assert.equal(modal.querySelectorAll('[data-act=frAsk]').length, 0, '보낸 뒤 명단도 바로 바뀐다');
+  fin(a);
+});
+
 test('서버 공유방 대화: 열려 있는 동안 새 글만 받아 보고, 창을 닫으면 확인을 멈춘다', async () => {
   const { srv, a } = await chatApp((s) => chatRoom(s));
   await openChat(a, newsOf(a)[0]);

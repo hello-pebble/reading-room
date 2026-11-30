@@ -278,7 +278,12 @@ const plazaLogHtml = () =>
     ? S.plaza
         .slice(-30)
         .map(
-          (m) => `<div class="msg ${m.mine ? 'me' : ''}"><b>${esc(m.who)}</b>${esc(m.text)}<i>${hhmm(m.ts)}</i></div>`,
+          (m) =>
+            `<div class="msg ${m.mine ? 'me' : ''}">${
+              API.enabled && !m.mine && m.publicId // 다른 사람의 이름을 누르면 그 사람 카드와 [친구 요청] (결정 #113)
+                ? `<button class="pzwho" data-act="frWho" data-pid="${esc(m.publicId)}" aria-label="${esc(m.who)} 친구 요청">${esc(m.who)}</button>`
+                : `<b>${esc(m.who)}</b>`
+            }${esc(m.text)}<i>${hhmm(m.ts)}</i></div>`,
         )
         .join('')
     : '<p class="muted">아직 아무도 말하지 않았어요. 첫 마디를 남겨 보세요.</p>';
@@ -386,6 +391,8 @@ function bindVillageEvents() {
       pzHeadText();
     }
     if (e.target.closest('#pzSend')) plazaSend();
+    const who = e.target.closest('[data-act=frWho]');
+    if (who) frOpenPerson(who.dataset.pid);
   });
 
   pzBox.addEventListener('keydown', (e) => {

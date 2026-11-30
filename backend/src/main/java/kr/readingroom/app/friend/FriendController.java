@@ -24,8 +24,9 @@ public class FriendController {
     }
 
     @GetMapping("/friends/lookup")
-    public PersonResponse lookup(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestParam(required = false) String publicId) {
-        return friends.lookup(uid, publicId);
+    public PersonResponse lookup(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestParam(required = false) String publicId,
+                                 @RequestParam(required = false) String code) {
+        return friends.lookup(uid, publicId, code);
     }
 
     /** 새 요청 201, 이미 보낸 대기 요청이면 200(같은 답) */

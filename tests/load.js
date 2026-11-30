@@ -61,7 +61,7 @@ function fakeServer() {
   let seq = 0;
   const res = (status, data) => ({ ok: status < 400, status, json: async () => { if (data === undefined) throw new Error('본문 없음'); return data; } });
   const mk = (label, nickname) => {
-    const u = { id: ++seq, publicId: '00000000-0000-4000-8000-' + String(seq).padStart(12, '0'), nickname: nickname || '손님', needsNickname: !nickname };
+    const u = { id: ++seq, publicId: '00000000-0000-4000-8000-' + String(seq).padStart(12, '0'), friendCode: ('CODE' + seq).slice(-6).padStart(6, 'K'), nickname: nickname || '손님', needsNickname: !nickname };
     return (users[label] = u);
   };
   const issue = (u) => { const t = 'tok-' + ++seq; tokens[t] = u; return t; };
@@ -355,7 +355,8 @@ function fakeServer() {
             received: pend(false), sent: pend(true) });
         }
         const pid = path === '/friends/requests' ? body.publicId : path === '/friends/lookup' || path.startsWith('/friends/lookup?') ? decodeURIComponent((path.split('publicId=')[1] || '')) : path.split('/')[path.startsWith('/friends/requests/') ? 3 : 2];
-        const o = byPid(pid);
+        const code = path.startsWith('/friends/lookup?code=') ? decodeURIComponent(path.split('code=')[1]).trim().toUpperCase() : null;
+        const o = code ? Object.values(users).find((u) => u.friendCode === code) : byPid(pid);
         if (!o) return res(404, { error: 'USER_NOT_FOUND', message: '그 번호의 사람을 찾을 수 없어요. 친구 번호를 다시 확인해 주세요' });
         if (o.id === user.id) return res(400, { error: 'SELF_FRIEND', message: '내 번호예요. 친구의 번호를 넣어 주세요' });
         const p = srv.pairOf(user.id, o.id), t = srv.now();

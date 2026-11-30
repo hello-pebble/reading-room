@@ -27,6 +27,11 @@ public class FriendRepository {
         return dsl.fetchOne("select u.id, " + PERSON + "from app_user u where u.public_id = ?::uuid and u.status = 'ACTIVE'", publicId.toString());
     }
 
+    /** 6자리 친구 번호로 찾는다 (결정 #113) */
+    public Record findUserByCode(String code) {
+        return dsl.fetchOne("select u.id, " + PERSON + "from app_user u where u.friend_code = ? and u.status = 'ACTIVE'", code);
+    }
+
     public String publicIdOf(long userId) {
         return dsl.fetchOne("select public_id::text as p from app_user where id = ?", userId).get("p", String.class);
     }

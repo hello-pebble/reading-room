@@ -2323,13 +2323,13 @@ test('친구 추가: 번호를 붙여 넣어 닉네임을 확인한 뒤 요청�
   a.click('#panel [data-act=friends]');
   await settle();
   a.click('#panel [data-act=frTab][data-tab=add]');
-  assert.equal(a.doc.getElementById('frMine').value, srv.users.alice.publicId, '내 친구 번호는 공개 번호');
+  assert.equal(a.doc.getElementById('frMine').value, srv.users.alice.friendCode, '내 친구 번호는 6자리 (결정 #113)');
   assert.match(panelText(a), /계정 복구 코드는 입력하지 마세요/);
-  a.doc.getElementById('frPid').value = srv.users.alice.publicId;
+  a.doc.getElementById('frPid').value = srv.users.alice.friendCode;
   a.click('#panel [data-act=frFind]');
   await settle();
   assert.match(panelText(a), /내 번호예요/);
-  a.doc.getElementById('frPid').value = ' ' + srv.users.bob.publicId.toUpperCase() + ' ';
+  a.doc.getElementById('frPid').value = ' ' + srv.users.bob.friendCode.toLowerCase() + ' ';
   a.click('#panel [data-act=frFind]');
   await settle();
   assert.match(a.doc.getElementById('frFound').textContent, /밥/);

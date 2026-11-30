@@ -133,10 +133,10 @@ function frAddHtml() {
   const f = panelView.found;
   const recent = FR.list === null ? [] : frRecent();
   return (
-    `<label>내 친구 번호</label><div class="row"><input id="frMine" readonly value="${esc((S.user && S.user.publicId) || '')}" aria-label="내 친구 번호"><button data-act="frCopy">복사</button></div>` +
+    `<label>내 친구 번호</label><div class="row"><input id="frMine" readonly value="${esc((S.user && (S.user.friendCode || S.user.publicId)) || '')}" aria-label="내 친구 번호"><button data-act="frCopy">복사</button></div>` +
     '<p class="muted">이 번호를 친구에게 알려 주세요. 번호로는 로그인할 수 없어요.</p>' +
-    `<label for="frPid">친구 번호</label><div class="row"><input id="frPid" autocomplete="off" spellcheck="false" placeholder="친구가 알려 준 번호" value="${esc(panelView.q || '')}"><button data-act="frFind">찾기</button></div>` +
-    '<p class="muted">친구가 알려 준 번호를 붙여 넣어 주세요. 계정 복구 코드는 입력하지 마세요.</p>' +
+    `<label for="frPid">친구 번호</label><div class="row"><input id="frPid" autocomplete="off" spellcheck="false" placeholder="6자리 (예: K7M2QX)" maxlength="40" value="${esc(panelView.q || '')}"><button data-act="frFind">찾기</button></div>` +
+    '<p class="muted">친구가 알려 준 6자리 번호를 적어 주세요. 계정 복구 코드는 입력하지 마세요.</p>' +
     (panelView.err ? `<p class="err" role="alert">${esc(panelView.err)}</p>` : '') +
     (f
       ? `<div class="card" id="frFound">${frRow(f, '')}${
@@ -159,11 +159,12 @@ async function frFind() {
   panelView.found = null;
   panelView.err = '';
   if (!q) {
-    panelView.err = '친구 번호를 붙여 넣어 주세요';
+    panelView.err = '친구 번호를 적어 주세요';
     return renderPanel();
   }
   try {
-    panelView.found = await API.get('/friends/lookup?publicId=' + encodeURIComponent(q));
+    // 6자리면 친구 번호(결정 #113), 아니면 예전 긴 번호(공개 번호)
+    panelView.found = await API.get('/friends/lookup?' + (/^[A-Za-z0-9]{6}$/.test(q) ? 'code=' : 'publicId=') + encodeURIComponent(q));
   } catch (e) {
     panelView.err = e.message;
   }
@@ -184,7 +185,7 @@ async function frDo(fn, ok) {
   }
 }
 function frCopy() {
-  const pid = (S.user && S.user.publicId) || '';
+  const pid = (S.user && (S.user.friendCode || S.user.publicId)) || '';
   const manual = () => {
     const i = document.getElementById('frMine');
     if (i) i.select();

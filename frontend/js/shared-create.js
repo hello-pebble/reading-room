@@ -59,7 +59,7 @@ function createPanel() {
             ['public', '누구나 (코드 없이)'],
           ],
           nf.vis,
-        )}`
+        )}${nf.vis === 'public' ? `<p class="muted" style="margin:6px 0 0">코드 없이 누구나 들어올 수 있어요. ${nf.start === 'now' ? '피우면 바로 모닥불로 들어가요. ' : ''}이 방의 글은 종료 후 7일 뒤에 사라지고, 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>` : ''}`
       : '<p class="muted" style="margin:10px 0 0">초대 링크로 부른 친구만 들어올 수 있어요.</p>'
   }
   <p class="muted" style="margin:10px 0 0">오늘 개설 ${roomsMadeToday()}/3 · 동시에 2개까지</p>
@@ -118,11 +118,25 @@ function createRoom() {
   S.news.push(room);
   S.roomLog.push(now);
   save();
-  panelView.created = room.id;
   render();
-  renderPanel();
   buildSr();
-  toast('모닥불을 피웠어요');
+  afterCreate(room.id);
+}
+// 피운 뒤: 초대 방은 링크·코드 창. 공개 방은 코드가 필요 없으니 창 없이, 지금 열면 바로 모닥불로 들어가고 예약이면 창을 닫는다 (결정 #109)
+// 개설자의 보관 동의는 개설 창의 안내로 받는다
+function afterCreate(id) {
+  const n = S.news.find((x) => x.id === id);
+  toast(n && n.vis === 'public' && n.kind !== 'OPEN' ? '모닥불을 피웠어요. 열리면 들어갈 수 있어요' : '모닥불을 피웠어요');
+  if (!n || n.vis !== 'public') {
+    panelView.created = id;
+    renderPanel();
+    return;
+  }
+  if (n.kind !== 'OPEN') return closePanel();
+  panelOpen = 'room:' + id;
+  panelView = {};
+  renderPanel(); // 서버가 동의를 받는 동안 개설 창(다시 피우기 버튼)이 남지 않게. 실패하면 이 방의 동의 창이 그대로 남는다
+  rcAct('rcAgree', { dataset: { id } });
 }
 async function copyLink(n) {
   const link = inviteLink(n);

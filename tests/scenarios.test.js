@@ -1884,6 +1884,7 @@ test('광장 [친구 찾기]: 닉네임으로 찾아 바로 요청하고, 6자�
   assert.equal(rows.length, 2);
   assert.equal([...a.doc.querySelectorAll('#panel .frrow')].length, 2, '찾은 사람은 아래 최근 만난 사람 목록에 또 나오지 않는다');
   assert.match(rows[0], /^밥/, '정확히 같은 이름이 먼저');
+  assert.equal(a.doc.querySelectorAll('#frResults [data-act=frVisit]').length, 2, '찾은 사람마다 [집 방문]');
   a.click('#frResults [data-act=frAsk]');
   await settle();
   await settle();
@@ -1894,6 +1895,12 @@ test('광장 [친구 찾기]: 닉네임으로 찾아 바로 요청하고, 6자�
   await settle();
   assert.match(calls(srv, 'GET', /^\/friends\/lookup/).at(-1).path, /code=/);
   assert.match(a.doc.getElementById('frFound').textContent, /다람/);
+  // 찾은 사람의 집으로 바로 간다(친구가 아니어도, 결정 #115)
+  a.click('#frFound [data-act=frVisit]');
+  await settle();
+  await settle();
+  assert.equal(a.ev('VIEW'), 'neighbor');
+  assert.equal(text(a, 'hdrName'), '다람의 집');
   fin(a);
 });
 
@@ -2166,6 +2173,8 @@ test('서버 모닥불 머문 시간: 들어갈 때 서버에 알리고, 나가�
 
 test('서버 모닥불 머문 시간: 1분 미만은 더해지지 않고, 스탠드 기록과 겹쳐 두 번 세지 않는다', async () => {
   const { srv, a } = await chatApp((s) => {
+    // 서버 시각을 오늘(한국) 정오로: 자정 가까이에 돌리면 15분 뒤가 내일이 되어 '오늘'이 바뀐다
+    s.skew = Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) + 'T12:00:00+09:00') - Date.now();
     chatRoom(s);
     readingSeed(s);
     s.seedSession('alice', { startedAt: s.now() - 30 * MIN, endedAt: s.now(), status: 'DONE', endedBy: 'LAMP' }); // 오늘 30분 읽었다

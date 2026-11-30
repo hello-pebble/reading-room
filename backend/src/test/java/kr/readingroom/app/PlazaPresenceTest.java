@@ -73,6 +73,27 @@ class PlazaPresenceTest extends ApiTestBase {
     }
 
     @Test
+    void leavingTellsTheServerAndEveryoneSeesItRightAway() throws Exception {
+        long a = newUser("alice"), b = newUser("bob");
+        MvcResult tab1 = mvc.perform(GET(a, "/plaza/presence?c=tab-one-1234")).andExpect(request().asyncStarted()).andReturn();
+        MvcResult tab2 = mvc.perform(GET(a, "/plaza/presence?c=tab-two-1234")).andExpect(request().asyncStarted()).andReturn();
+        open.add(tab1);
+        open.add(tab2);
+        MvcResult rb = connect(b);
+        // 남의 연결은 뺄 수 없다
+        mvc.perform(POST(b, "/plaza/presence/leave?c=tab-one-1234", java.util.Map.of())).andExpect(status().isNoContent());
+        assertThat(presence.members()).hasSize(2);
+        // 한 탭만 떠나면 다른 탭이 남아 그대로 한 명
+        mvc.perform(POST(a, "/plaza/presence/leave?c=tab-one-1234", java.util.Map.of())).andExpect(status().isNoContent());
+        assertThat(presence.members()).hasSize(2);
+        // 마지막 탭도 떠나면 연결이 끊기기를 기다리지 않고 바로 모두에게 알린다
+        mvc.perform(POST(a, "/plaza/presence/leave?c=tab-two-1234", java.util.Map.of())).andExpect(status().isNoContent());
+        assertThat(presence.members()).hasSize(1);
+        assertThat(last(rb)).contains(publicId(b)).doesNotContain(publicId(a));
+        mvc.perform(POST(a, "/plaza/presence/leave?c=tab-two-1234", java.util.Map.of())).andExpect(status().isNoContent());   // 다시 보내도 괜찮다
+    }
+
+    @Test
     void internalIdsAreNotSentAndLoginIsRequired() throws Exception {
         long a = newUser("alice");
         assertThat(last(connect(a))).doesNotContain("\"id\"").doesNotContain("userId");   // 공개 번호로만 가리킨다 (결정 #69)

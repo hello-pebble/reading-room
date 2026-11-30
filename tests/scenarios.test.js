@@ -1881,6 +1881,7 @@ test('광장 이름·모닥불 명단에서 친구 요청: 광장 글의 이름�
   await settle();
   assert.equal(a.ev('panelOpen'), 'friends');
   assert.match(a.doc.getElementById('frFound').textContent, /밥/);
+  assert.equal([...a.doc.querySelectorAll('#panel .frrow')].filter((r) => /밥/.test(r.textContent)).length, 1, '위 카드에 보인 사람은 최근 만난 사람 목록에 또 나오지 않는다');
   a.click('#frFound [data-act=frAsk]');
   await settle();
   assert.deepEqual(calls(srv, 'POST', /^\/friends\/requests$/).at(-1).body, { publicId: srv.users.bob.publicId });

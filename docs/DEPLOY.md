@@ -83,7 +83,13 @@ NL_CERT_KEY=<국립중앙도서관 키>
 ```
 `FORWARD_HEADERS=native`가 없으면 모든 접속자가 Caddy 주소 하나로 보여 IP 제한(책 검색 등)이 전체에 한꺼번에 걸린다.
 
-**3) 빌드와 실행** — 아래 5)의 `rr-deploy`로 한다. 처음 한 번은 스크립트의 `NET`을 Caddy 네트워크 이름으로 바꾼다(`docker ps --format '{{.Names}}\t{{.Networks}}'`로 확인). 로그는 `sudo docker logs -f reading-room`(Started … 가 나오면 끝, 첫 시작 때 Flyway가 스키마를 만든다).
+**3) 처음 빌드와 실행** (`<caddy 네트워크>`는 `docker ps --format '{{.Names}}\t{{.Networks}}'`로 확인). 다음부터는 5)의 `rr-deploy`를 쓴다.
+```bash
+v=$(git describe --tags --always)
+sudo docker build --build-arg APP_VERSION="$v" -t "reading-room:$v" .
+sudo docker run -d --name reading-room --restart unless-stopped --network <caddy 네트워크> --env-file .env "reading-room:$v"
+sudo docker logs -f reading-room     # Started … 가 나오면 끝. 첫 시작 때 Flyway가 스키마를 만든다
+```
 
 **4) 주소와 Caddy**
 - DuckDNS에서 이름을 만들고 VM 공인 IP를 넣는다. VM의 공인 IP는 **예약(Reserved) IP**로 둔다(임시 IP면 VM을 다시 켤 때 바뀐다).
@@ -102,40 +108,54 @@ curl https://readingroom.duckdns.org/health     # {"status":"ok","version":"v0.3
 
 **5) 새 버전 반영 — 버전 태그 이미지(결정 #108)**
 
-버전은 git 태그(`v0.3.0` 같은, GitHub 릴리스와 같은 이름)다. 이미지는 `reading-room:<태그>`로 VM에 쌓이고, 지금 버전은 `curl https://readingroom.duckdns.org/health`의 `version`으로 확인한다.
+버전 이름은 `git describe --tags`다. 릴리스 태그 커밋이면 `v0.3.0`, 태그 뒤에 커밋이 더 있으면 `v0.3.0-2-gabc1234`. 이미지는 `reading-room:<버전>`으로 VM에 쌓이고, 같은 값이 빌드 인자 `APP_VERSION`으로 들어가 `GET /health`의 `version`에 보인다.
 
 순서: `main`에 머지 → GitHub에서 릴리스(태그) 만들기 → VM에서 `rr-deploy`.
 
-VM의 `~/bin/rr-deploy`(`chmod +x`):
+| 명령 | 하는 일 |
+|---|---|
+| `rr-deploy` | `main`을 받아(`git pull --ff-only`, 태그 포함) 버전 이름으로 빌드하고 컨테이너를 바꾼다. `/health`가 뜰 때까지 2분 기다리고, 최근 5개 이미지만 남긴다. 받기·빌드가 실패하면 서버는 그대로다 |
+| `rr-versions` | 남아 있는 이미지(되돌릴 수 있는 버전), 지금 떠 있는 버전, 최근 배포 기록(`~/deploys.log`) |
+| `rr-rollback <버전>` | 남아 있는 이미지로 빌드 없이 바꾼다(수 초) |
+
+VM의 `~/.bashrc`에 함수로 둔다(바꾼 뒤 `source ~/.bashrc`). 컨테이너의 Docker 네트워크는 지금 떠 있는 `reading-room`에서 읽으므로, **처음 한 번은 3)·4)처럼 손으로 띄운 컨테이너가 있어야 한다**.
 ```bash
-#!/usr/bin/env bash
-# 사용: rr-deploy [태그]   태그를 안 주면 가장 최근 v* 태그. 이미 만든 태그면 빌드 없이 그 이미지로 바꾼다(되돌리기)
-set -euo pipefail
-NET=<caddy 네트워크>
-KEEP=5                                   # 남겨 둘 버전 이미지 수
-cd ~/reading-room
-git fetch -q --tags origin
-VER=${1:-$(git tag -l 'v*' --sort=-v:refname | head -1)}
-git rev-parse -q --verify "refs/tags/$VER" >/dev/null || { echo "태그 $VER 없음"; exit 1; }
-if ! sudo docker image inspect "reading-room:$VER" >/dev/null 2>&1; then
-  # 작업 폴더를 건드리지 않고 태그 시점 파일로 빌드한다
-  git archive "$VER" | sudo docker build --build-arg APP_VERSION="$VER" -t "reading-room:$VER" -
-fi
-sudo docker rm -f reading-room >/dev/null 2>&1 || true
-sudo docker run -d --name reading-room --restart unless-stopped --network "$NET" --env-file .env "reading-room:$VER"
-sudo docker images reading-room --format '{{.Tag}}' | grep '^v' | sort -rV | tail -n +$((KEEP+1)) \
-  | xargs -r -I{} sudo docker rmi "reading-room:{}" || true    # 오래된 버전 정리(쓰는 중이면 남는다)
-sudo docker image prune -f >/dev/null
-echo "배포: $VER"
-```
-```bash
-rr-deploy            # 최신 태그로
-rr-deploy v0.2.0     # 이전 버전으로 되돌리기(이미지가 남아 있으면 빌드 없이 수 초)
-sudo docker images reading-room   # 남아 있는 버전
+# 독서 공유방 배포: 이미지는 릴리스 태그(git describe)로 이름 붙이고 최근 5개를 남긴다
+_rr_run() {  # $1 = 띄울 버전
+  local net
+  net=$(sudo docker inspect reading-room -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' 2>/dev/null)
+  [ -n "$net" ] || { echo "실행 중인 reading-room 컨테이너를 못 찾았어요"; return 1; }
+  sudo docker rm -f reading-room
+  sudo docker run -d --name reading-room --restart unless-stopped --network "$net" --env-file ~/reading-room/.env "reading-room:$1"
+  echo "$(TZ=Asia/Seoul date '+%F %T') $1" >> ~/deploys.log
+  echo "서버 시작 기다리는 중..."
+  for i in $(seq 40); do
+    curl -fs https://readingroom.duckdns.org/health >/dev/null && { echo "반영 완료: $1"; return 0; }
+    sleep 3
+  done
+  echo "2분 안에 안 떠요: sudo docker logs reading-room 확인"; return 1
+}
+rr-deploy() {
+  cd ~/reading-room && git pull --ff-only && git fetch --tags -q || { echo "받기 실패: 서버는 그대로예요"; return 1; }
+  local v; v=$(git describe --tags --always)
+  sudo docker build --build-arg APP_VERSION="$v" -t "reading-room:$v" . || { echo "빌드 실패: 서버는 그대로예요"; return 1; }
+  _rr_run "$v" || return 1
+  sudo docker images reading-room --format '{{.Tag}}' | grep -v '^latest$' | tail -n +6 | xargs -r -I{} sudo docker rmi "reading-room:{}" >/dev/null
+  sudo docker image prune -f >/dev/null
+}
+rr-rollback() {
+  [ -n "$1" ] || { echo "사용법: rr-rollback <버전>"; rr-versions; return 1; }
+  _rr_run "$1"
+}
+rr-versions() {
+  echo "== 남아 있는 이미지 (되돌릴 수 있는 버전) =="; sudo docker images reading-room --format '{{.Tag}}\t{{.CreatedSince}}'
+  echo "== 지금 떠 있는 버전 =="; sudo docker inspect reading-room -f '{{.Config.Image}}'
+  echo "== 최근 배포 기록 =="; tail -5 ~/deploys.log 2>/dev/null
+}
 ```
 - 교체하는 수십 초 동안 접속이 끊긴다. 데이터는 Supabase에 있어 그대로다. 컨테이너를 다시 만들므로 바뀐 `.env`도 읽는다.
+- `docker images`는 새 이미지부터 보이므로 `tail -n +6`이 가장 최근 5개를 남긴다. 떠 있는 이미지는 지워지지 않는다.
 - **되돌리기와 DB:** 마이그레이션은 앞으로만 간다. 옛 이미지는 새 마이그레이션을 무시하고 뜨지만(Flyway 기본), 새 버전이 열·테이블을 **추가만** 했을 때 안전하다. 열 삭제·이름 바꾸기·`NOT NULL` 추가가 든 릴리스는 릴리스 노트에 "되돌리기 불가"를 적는다.
-- 태그가 없는 커밋을 급히 올려야 하면 `git archive main | sudo docker build --build-arg APP_VERSION=main-$(git rev-parse --short main) -t reading-room:hotfix -`처럼 따로 이름을 붙인다.
 
 **확인한 것(2026-11-27):** `/health`, `/`(화면·3D), 토큰 없는 `/me` 401, `/dev/login`·`/dev/users` 404, 보안 헤더와 HTTPS의 HSTS, 게스트 시작·닉네임·책 검색(카카오)·등록·광장 글(한국 시간)·모닥불 개설·초대 미리보기·입장(같은 사람 다시 입장은 200)·보관 동의·대화·나가기·닫기. 확인 못 한 것: 스탠드 타이머, 달력, 기기 이전 코드, 이웃집, 폰 화면. 고른 책의 전체 쪽수가 비어 있던 경우가 있어 `NL_CERT_KEY`를 확인한다.
 

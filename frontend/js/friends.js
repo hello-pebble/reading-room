@@ -100,7 +100,8 @@ function frRecent() {
     ...(FR.list || []).map((p) => p.publicId),
     ...FR.received.map((p) => p.publicId),
     ...FR.sent.map((p) => p.publicId),
-    panelView.found && panelView.found.publicId, // 위 카드에 이미 보인 사람은 다시 나열하지 않는다
+    panelView.found && panelView.found.publicId, // 위 카드·찾은 목록에 이미 보인 사람은 다시 나열하지 않는다
+    ...(panelView.results || []).map((p) => p.publicId),
   ]);
   const seen = new Map();
   const add = (pid, name) => {

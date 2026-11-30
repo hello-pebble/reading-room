@@ -1867,6 +1867,7 @@ test('광장 [친구 찾기]: 닉네임으로 찾아 바로 요청하고, 6자�
   const { srv, a } = await plazaApp((s) => {
     s.seed('bobby', '밥밥');
     s.seed('carol', '다람');
+    s.seedPlaza('bobby', '안녕', 1000); // 최근 만난 사람에도 들어가는 사람
   });
   await enterPlaza(a);
   const find = a.doc.getElementById('pzFind');
@@ -1881,6 +1882,7 @@ test('광장 [친구 찾기]: 닉네임으로 찾아 바로 요청하고, 6자�
   assert.match(calls(srv, 'GET', /^\/friends\/search/).at(-1).path, /nickname=/);
   const rows = [...a.doc.querySelectorAll('#frResults .frrow')].map((r) => r.textContent);
   assert.equal(rows.length, 2);
+  assert.equal([...a.doc.querySelectorAll('#panel .frrow')].length, 2, '찾은 사람은 아래 최근 만난 사람 목록에 또 나오지 않는다');
   assert.match(rows[0], /^밥/, '정확히 같은 이름이 먼저');
   a.click('#frResults [data-act=frAsk]');
   await settle();

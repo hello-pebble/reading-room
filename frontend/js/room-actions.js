@@ -137,6 +137,10 @@ function roomAction(act, b) {
       toast('소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요');
       return true;
     }
+    if (API.enabled) {
+      serverLaterToSofa(S.later[i]); // 서버가 LATER → READING으로 바꾼다 (books.js)
+      return true;
+    }
     const lb = S.later.splice(i, 1)[0];
     S.reading = {
       id: Date.now(),

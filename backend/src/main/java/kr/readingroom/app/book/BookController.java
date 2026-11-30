@@ -34,6 +34,11 @@ public class BookController {
         return idem.run(uid, key, "/books/" + id + "/drop", HttpStatus.OK, BookResponse.class, () -> ends.drop(uid, id));
     }
 
+    @PostMapping("/{id}/start")
+    public BookResponse start(@RequestAttribute(UserIdFilter.ATTR) long uid, @PathVariable long id) {
+        return books.start(uid, id);
+    }
+
     @PostMapping
     public ResponseEntity<BookResponse> create(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestBody CreateBookRequest body,
                                          @RequestHeader(value = "Idempotency-Key", required = false) String key) {

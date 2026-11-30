@@ -52,6 +52,18 @@ public class BookService {
         }
     }
 
+    /** 나중에 읽을 책을 소파에 올린다(LATER → READING). 공유방 기록은 같은 책이라 따라온다 */
+    public BookResponse start(long userId, long id) {
+        Record cur = owned(userId, id);
+        if (!"LATER".equals(cur.get("status", String.class)))
+            throw new ApiException(HttpStatus.CONFLICT, "NOT_LATER", "나중에 읽을 책만 소파에 올릴 수 있어요");
+        try {
+            return view(bookRepository.promoteLater(id, null, 0, clock.instant().toString()));
+        } catch (DuplicateKeyException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요");
+        }
+    }
+
     public BookResponse patch(long userId, long id, PatchBookRequest b) {
         Record cur = owned(userId, id);
         Integer total = cur.get("total_pages", Integer.class);

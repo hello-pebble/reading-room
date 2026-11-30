@@ -46,6 +46,25 @@ async function loadBooks() {
   if (panelOpen) renderPanel();
 }
 
+// 나중에 읽을 책을 소파에 올린다. 서버가 같은 책(번호)을 읽는 중으로 바꾸고, 공유방 기록은 그 책에 그대로 남는다
+async function serverLaterToSofa(lb) {
+  if (BOOK_BUSY.start) return;
+  BOOK_BUSY.start = true;
+  try {
+    const b = await API.post('/books/' + lb.id + '/start');
+    S.later = S.later.filter((x) => x.id !== lb.id);
+    S.reading = { ...bookFromServer(b, lb.notes || []), rooms: lb.rooms || [] };
+    save();
+    closePanel();
+    render();
+    toast('소파에 『' + b.title + '』' + eulReul(b.title) + ' 올렸어요');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    BOOK_BUSY.start = false;
+  }
+}
+
 // 소파에 책 올리기 (제목·저자 확인은 roomAction이 이미 했다)
 async function serverAddBook(title, author, totalPages) {
   if (BOOK_BUSY.add) return;

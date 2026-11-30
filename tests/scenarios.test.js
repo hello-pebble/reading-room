@@ -2403,6 +2403,20 @@ const searchOf = async (a, q) => {
   return JSON.parse(a.ev('JSON.stringify(window.__r)'));
 };
 
+test('서버 나중에 읽을 책 → 소파: 서버의 POST /books/{id}/start로 올리고, 다시 불러와도 소파에 있다', async () => {
+  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '나중 책', status: 'LATER' }));
+  const later = a.state().later[0];
+  a.ev(`roomAction('laterToSofa', { dataset: { id: '${later.id}' } })`);
+  await settle();
+  assert.equal(calls(srv, 'POST', new RegExp('^/books/' + later.id + '/start$')).length, 1);
+  assert.equal(a.state().reading.id, later.id, '서버의 책 번호 그대로 소파에 있다');
+  assert.equal(a.state().later.length, 0);
+  a.ev('loadBooks()');
+  await settle();
+  assert.equal(a.state().reading.title, '나중 책', '다시 불러와도 소파에 있다');
+  fin(a);
+});
+
 test('서버 책 검색: 서버 연결 모드에서는 서버의 /books/search로 찾고 화면 모양으로 바꾼다(로그인 토큰은 필요 없다)', async () => {
   const { srv, a } = await bookApp();
   const r = await searchOf(a, '토지');

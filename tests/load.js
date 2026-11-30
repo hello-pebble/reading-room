@@ -602,6 +602,12 @@ function fakeServer() {
         const b = books.find((x) => x.id === +m[1]);
         if (!b) return res(404, { error: 'NOT_FOUND', message: '책을 찾을 수 없어요' });
         const sub = m[2] || '';
+        if (method === 'POST' && sub === '/start') {
+          if (b.status !== 'LATER') return res(409, { error: 'NOT_LATER', message: '나중에 읽을 책만 소파에 올릴 수 있어요' });
+          if (books.some((x) => x.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요' });
+          Object.assign(b, { status: 'READING', currentPage: 0, startedAt: new Date(srv.now()).toISOString() });
+          return res(200, bookView(b));
+        }
         if (method === 'PATCH' && !sub) {
           if (body.totalPages !== undefined) b.totalPages = body.totalPages >= 1 ? Math.min(9999, body.totalPages) : null;
           if (body.currentPage !== undefined) b.currentPage = Math.max(0, body.currentPage || 0);

@@ -30,6 +30,23 @@ class BookTest extends ApiTestBase {
         assertThat(dsl.fetchCount(dsl.selectFrom("book"))).isEqualTo(1);
     }
 
+    @Test
+    void laterBookMovesToSofaOnlyWhenSofaIsEmpty() throws Exception {
+        long u = newUser("alice");
+        long later = dsl.fetchOne("insert into book(user_id, title, status) values (?, '나중에', 'LATER') returning id", u).get(0, Long.class);
+        long reading = put(u, Map.of("title", "읽는 중"));
+        mvc.perform(POST(u, "/books/" + later + "/start", Map.of()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("ALREADY_READING"));
+        mvc.perform(POST(u, "/books/" + reading + "/drop", Map.of())).andExpect(status().isOk());
+        mvc.perform(POST(u, "/books/" + later + "/start", Map.of()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(later))
+                .andExpect(jsonPath("$.status").value("READING")).andExpect(jsonPath("$.startedAt").exists());
+        // 읽는 중인 책, 남의 책은 올릴 수 없다
+        mvc.perform(POST(u, "/books/" + later + "/start", Map.of()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("NOT_LATER"));
+        mvc.perform(POST(newUser("bob"), "/books/" + later + "/start", Map.of())).andExpect(status().isNotFound());
+    }
+
     long put(long uid, Map<String, Object> b) throws Exception {
         return body(mvc.perform(POST(uid, "/books", b)).andExpect(status().isCreated()).andReturn()).get("id").asLong();
     }

@@ -117,10 +117,11 @@ public class BookService {
     public BookResponse view(Record r) {
         Integer total = r.get("total_pages", Integer.class);
         int page = r.get("current_page", Integer.class);
+        Record t = bookRepository.readTotals(r.get("id", Long.class)); // ponytail: 책마다 한 번 더 묻는다. 책장이 수백 권이 되면 목록 쿼리에 합쳐 넣는다
         return new BookResponse(r.get("id", Long.class), r.get("isbn", String.class), r.get("title", String.class),
                 r.get("author", String.class), r.get("cover_url", String.class), total, page, total == null ? null : percent(page, total),
                 r.get("status", String.class), r.get("rating", Short.class), r.get("one_line_review", String.class),
-                Db.instant(r, "started_at"), Db.instant(r, "finished_at"));
+                Db.instant(r, "started_at"), Db.instant(r, "finished_at"), t.get("minutes", Integer.class), t.get("n", Integer.class));
     }
 
 }

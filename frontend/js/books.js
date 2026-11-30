@@ -24,6 +24,8 @@ function bookFromServer(b, notes) {
     notes: notes || [],
     rooms: [],
     startedAt: kstYmd(b.startedAt),
+    readMinutes: b.readMinutes || 0, // 이 책에 읽은 시간과 기록 수는 서버가 센다
+    readCount: b.readCount || 0,
   };
   if (b.status !== 'READING')
     Object.assign(book, { rating: b.rating || 0, review: b.oneLineReview || '', finishedAt: kstYmd(b.finishedAt) });
@@ -182,7 +184,11 @@ async function serverEndBook(kind, rating, review) {
       '/books/' + r.id + (kind === 'finish' ? '/finish' : '/drop'),
       kind === 'finish' ? { rating: rating || undefined, oneLineReview: review || undefined } : {},
     );
-    if (S.session) endSession(Date.now(), 'FINISH', true);
+    if (S.session) {
+      if (pipWin) pipDone(Math.floor((Date.now() - S.session.startedAt) / 60000));
+      S.session = null; // 켜져 있던 스탠드는 서버가 같이 껐다. 시간은 서버 값으로 다시 받는다
+    }
+    refreshToday().catch(() => {});
     (kind === 'finish' ? S.finished : S.dropped).push({ ...bookFromServer(b, r.notes), rooms: r.rooms || [] });
     S.reading = null;
     panelView = {};

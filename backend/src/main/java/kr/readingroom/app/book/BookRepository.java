@@ -25,6 +25,12 @@ public class BookRepository {
                 where id = ? returning *""", finishedAt, rating, review, maxPages, id);
     }
 
+    /** 이 책의 끝난 기록: 분 합(기록마다 내림)과 횟수 */
+    public Record readTotals(long bookId) {
+        return dsl.fetchOne("select coalesce(sum(floor(extract(epoch from ended_at - started_at) / 60)), 0)::int as minutes, count(*)::int as n "
+                + "from reading_session where book_id = ? and status = 'DONE'", bookId);
+    }
+
     public Record findOwned(long id, long userId) {
         return dsl.fetchOne("select * from book where id = ? and user_id = ?", id, userId);
     }

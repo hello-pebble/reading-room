@@ -67,7 +67,11 @@ function fakeServer() {
   const issue = (u) => { const t = 'tok-' + ++seq; tokens[t] = u; return t; };
   // 책·메모 (서버 규칙을 화면 테스트에 필요한 만큼만 흉내 낸다: 소파는 한 권, 제목 필수, 쪽수는 올라가기만 한다)
   const pct = (b) => (b.totalPages ? Math.min(100, Math.floor((b.currentPage / b.totalPages) * 100)) : null);
-  const bookView = (b) => { const { notes, ...rest } = b; return { ...rest, percent: pct(b) }; };
+  const bookView = (b) => {
+    const { notes, ...rest } = b;
+    const done = Object.values(users).flatMap((u) => u.sess || []).filter((s) => s.bookId === b.id && s.status === 'DONE');
+    return { ...rest, percent: pct(b), readMinutes: done.reduce((a, s) => a + Math.floor((s.endedAt - s.startedAt) / 60000), 0), readCount: done.length };
+  };
   const mkBook = (u, o) => {
     const b = { id: ++seq, isbn: o.isbn || null, title: o.title, author: o.author || null, coverUrl: o.coverUrl || null, totalPages: o.totalPages || null,
       currentPage: o.currentPage || 0, status: o.status || 'READING', rating: o.rating || null, oneLineReview: o.oneLineReview || null,
@@ -627,6 +631,7 @@ function fakeServer() {
           return res(200, (user.imports || []).filter((x) => x.bookId === b.id).reverse().map((x) => ({ ...x.view, messages: x.msgs.map((g) => ({ mine: g.uid === user.id,
             author: g.uid === user.id ? '나' : names[g.uid] || (names[g.uid] = '참여자 ' + String.fromCharCode(65 + k++)), page: g.page, content: g.content, createdAt: iso(g.at) })) })));
         }
+        if (method === 'GET' && !sub) return res(200, bookView(b));
         if (method === 'GET' && sub === '/notes') return res(200, b.notes.slice().reverse());
         if (method === 'POST' && sub === '/notes') {
           const content = String(body.content == null ? '' : body.content);

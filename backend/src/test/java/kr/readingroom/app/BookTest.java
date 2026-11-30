@@ -62,6 +62,17 @@ class BookTest extends ApiTestBase {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_STATUS"));
     }
 
+    @Test
+    void bookCarriesItsReadMinutesAndRecordCountFromTheServer() throws Exception {
+        long u = newUser("alice");
+        long id = put(u, Map.of("title", "책"));
+        mvc.perform(GET(u, "/books/" + id)).andExpect(jsonPath("$.readMinutes").value(0)).andExpect(jsonPath("$.readCount").value(0));
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 45))).andExpect(status().isCreated());
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 20, "daysAgo", 1))).andExpect(status().isCreated());
+        mvc.perform(GET(u, "/books/" + id)).andExpect(jsonPath("$.readMinutes").value(65)).andExpect(jsonPath("$.readCount").value(2));
+        mvc.perform(GET(u, "/books?status=READING")).andExpect(jsonPath("$[0].readMinutes").value(65));
+    }
+
     long put(long uid, Map<String, Object> b) throws Exception {
         return body(mvc.perform(POST(uid, "/books", b)).andExpect(status().isCreated()).andReturn()).get("id").asLong();
     }

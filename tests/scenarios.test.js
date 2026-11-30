@@ -2486,6 +2486,36 @@ test('서버 나중에 읽을 책 → 소파: 서버의 POST /books/{id}/start�
   fin(a);
 });
 
+test('서버 읽은 시간은 서버 값: 오늘 읽은 시간은 /me/reading-time, 책별 누적·기록 수는 책의 readMinutes·readCount (새로고침해도 같다)', async () => {
+  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '읽는 책' }));
+  const id = a.state().reading.id;
+  assert.equal(a.ev(`minOfBook(${id})`), 0);
+  await a.ev(`serverManual(45, 0)`);
+  await settle();
+  await settle();
+  assert.equal(a.ev('todayMin()'), 45, '오늘 읽은 시간은 서버가 센 값');
+  assert.equal(a.ev(`minOfBook(${id})`), 45);
+  assert.equal(a.ev(`countOfBook(${id})`), 1);
+  a.ev('loadSession(); loadBooks()');
+  await settle();
+  await settle();
+  assert.equal(a.ev(`minOfBook(${id})`), 45, '새로고침해도 누적이 남는다');
+  assert.equal(a.ev('todayMin()'), 45);
+  fin(a);
+});
+
+test('서버 월 목표: 저장한 목표는 서버가 정한 달(응답의 month)에 넣는다(기기 시계가 다른 달이어도)', async () => {
+  const { srv, a } = await bookApp();
+  srv.skew = 40 * 86400e3; // 서버는 다음 달
+  const next = new Date(Date.now() + srv.skew).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }).slice(0, 7);
+  a.ev('serverSetGoal(7)');
+  await settle();
+  assert.equal(calls(srv, 'PUT', /^\/me\/goal$/).length, 1);
+  assert.equal(a.ev(`CAL.months['${next}'] && CAL.months['${next}'].goal`), 7, '서버의 달에 들어간다');
+  assert.notEqual(a.ev(`(CAL.months[curYM()] || {}).goal`), 7, '기기 시계의 달은 건드리지 않는다');
+  fin(a);
+});
+
 test('서버 책 검색: 서버 연결 모드에서는 서버의 /books/search로 찾고 화면 모양으로 바꾼다(로그인 토큰은 필요 없다)', async () => {
   const { srv, a } = await bookApp();
   const r = await searchOf(a, '토지');

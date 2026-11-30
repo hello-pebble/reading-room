@@ -81,7 +81,7 @@ async function serverHouseInfo(pid) {
 // 방문 대상은 집 칸이 아니라 공개 번호로 정한다: 추천 표시도 공개 번호 키로 둔다
 function enterFriendHouse(pid, info) {
   const slot = NEIGHBORS.find((x) => x.pid === pid);
-  NB_GUEST = { id: pid, pid, name: info.nickname, occupied: !!info.occupied, house: slot ? slot.house : null, friend: info.friend !== false };
+  NB_GUEST = { id: pid, pid, name: info.nickname, occupied: !!info.occupied, house: slot ? slot.house : null, friend: info.friend !== false, books: info.books || [] };
   if (!NB_GUEST.friend && frRelation(pid) === 'FRIEND') loadFriends(); // 그 사이 친구가 아니게 됐다: [친구 요청] 자리를 맞춘다
   if (info.mine && info.book) S.recommendations[pid] = { from: 'me', book: bookFromRec(info.book), at: Date.now() };
   else delete S.recommendations[pid];

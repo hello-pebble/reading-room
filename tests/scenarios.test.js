@@ -2464,6 +2464,21 @@ test('친구 이웃집: 그 사이 친구가 아니게 된 집에도 추천은 �
   fin(a);
 });
 
+test('이웃집 책장 구경: 집 주인이 다 읽은 책을 최근 것부터 보여 준다 (결정 #115)', async () => {
+  const { a } = await frApp((s) => {
+    s.seedBook('bob', { title: '모모', author: '엔데', status: 'DONE', finishedAt: '2026-11-01T03:00:00Z' });
+    s.seedBook('bob', { title: '데미안', author: '헤세', status: 'DONE', finishedAt: '2026-11-10T03:00:00Z' });
+    s.seedBook('bob', { title: '읽는 중인 책', status: 'READING' });
+  });
+  await toVillage(a);
+  await visit(a, 0);
+  a.ev(`openNeighbor('shelf')`);
+  assert.match(panelText(a), /밥님이 읽은 책 2권/);
+  const titles = [...a.doc.querySelectorAll('#panel .nbread b')].map((b) => b.textContent);
+  assert.deepEqual(titles, ['『데미안』', '『모모』'], '최근에 다 읽은 책부터, 읽는 중인 책은 빼고');
+  fin(a);
+});
+
 test('무작위 이웃집: 친구가 아닌 이웃의 집에도 책을 추천하고, 그 자리에서 친구 요청도 보낸다 (결정 #113·#114)', async () => {
   const { srv, a } = await frApp();
   await toVillage(a);

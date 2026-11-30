@@ -398,7 +398,9 @@ function fakeServer() {
         if (house.id === user.id) return res(400, { error: 'OWN_HOUSE', message: '내 집에는 추천할 수 없어요' });
         const fp = srv.pairOf(user.id, house.id), friend = !!fp && fp.status === 'ACCEPTED';
         const rec = srv.recs[house.id];
-        if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null, friend });
+        const shelf = (house.books || []).filter((x) => x.status === 'DONE').sort((x, y) => (y.finishedAt || '').localeCompare(x.finishedAt || '')).slice(0, 28)
+          .map((x) => ({ title: x.title, author: x.author, coverUrl: x.coverUrl, isbn: x.isbn, finishedAt: x.finishedAt }));
+        if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null, friend, books: shelf });
         if (method === 'POST' && m[2]) {
           if (!Number.isInteger(body.bookId)) return res(400, { error: 'BAD_BOOK_ID', message: '책 번호가 올바르지 않아요' });
           const bk = books.find((x) => x.id === body.bookId);

@@ -19,8 +19,8 @@ public class PlazaBatch {
         this.presence = presence;
     }
 
-    /** 광장 접속 연결에 25초마다 한 줄을 보내 끊긴 연결을 명단에서 뺀다 (결정 #91) */
-    @Scheduled(fixedDelayString = "PT25S", initialDelayString = "PT25S")
+    /** 광장 접속 연결에 10초마다 한 줄을 보내, 떠난다고 알리지 못하고 끊긴 연결을 명단에서 뺀다 (결정 #91·#112) */
+    @Scheduled(fixedDelayString = "PT10S", initialDelayString = "PT10S")   // 알리지 못하고 끊긴 연결은 늦어도 약 20초 안에 빠진다
     public void presenceHeartbeat() {
         presence.heartbeat();
     }

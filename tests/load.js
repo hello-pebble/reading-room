@@ -521,7 +521,8 @@ function fakeServer() {
         return res(204);
       }
       // 마을 광장 대화 (모든 계정이 한 줄을 나눠 쓴다. 300자·같은 글 연속 금지·3초 3건만 흉내 낸다)
-      if (method === 'GET' && path === '/plaza/presence') {
+      if (method === 'POST' && path.startsWith('/plaza/presence/leave')) return res(204);
+      if (method === 'GET' && path.split('?')[0] === '/plaza/presence') {
         const q = [], wait = [], enc = new TextEncoder();
         const c = { user, send(t) { const v = enc.encode(t); wait.length ? wait.shift().ok({ value: v, done: false }) : q.push(v); } };
         const end = () => { srv.presence = srv.presence.filter((x) => x !== c); srv.presenceBroadcast(); while (wait.length) wait.shift().no(Object.assign(new Error('aborted'), { name: 'AbortError' })); };

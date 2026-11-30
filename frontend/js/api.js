@@ -102,10 +102,19 @@ const base = ls.get(KEY_BASE) || (window.RR_API === 'same-origin' && /^https?:/.
     }
   }
 
+  // 응답을 기다리지 않는 알림. 탭을 닫는 중(pagehide)에도 보내지도록 keepalive로 보낸다
+  function notify(path) {
+    const headers = {};
+    const token = ls.get(KEY_TOKEN);
+    if (token) headers.Authorization = 'Bearer ' + token;
+    fetch(base + path, { method: 'POST', headers, keepalive: true }).catch(() => {});
+  }
+
   const api = {
     ApiError,
     request,
     stream,
+    notify,
     onUnauthorized: null,
     get enabled() {
       return !!base;

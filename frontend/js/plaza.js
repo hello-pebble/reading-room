@@ -70,17 +70,26 @@ function plazaStart() {
 function plazaStop() {
   clearInterval(PZ.timer);
   PZ.timer = null;
+  presenceLeave();
   if (PZ.ctl) PZ.ctl.abort();
   PZ.ctl = null;
   presenceApply(null);
 }
 
 // 광장 접속 인원: 광장에 있는 동안 연결을 유지하고, 끊기면 잠시 뒤 다시 잇는다. 연결 자체가 "나는 광장에 있다"는 표시다.
+// 연결마다 이름(c)을 붙여, 떠날 때 그 연결만 바로 빼 달라고 알린다(결정 #112). 끊긴 것을 서버가 알아챌 때까지 기다리면 수십 초가 걸린다
+const presenceName = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+function presenceLeave() {
+  if (PZ.conn && API.token) API.notify('/plaza/presence/leave?c=' + PZ.conn);
+  PZ.conn = null;
+}
+window.addEventListener('pagehide', presenceLeave); // 탭을 닫거나 다른 주소로 갈 때
 async function presenceConnect() {
   const ctl = (PZ.ctl = new AbortController());
   while (PZ.ctl === ctl && API.token) {
     try {
-      await API.stream('/plaza/presence', (name, list) => name === 'presence' && presenceApply(list), ctl.signal);
+      PZ.conn = presenceName();
+      await API.stream('/plaza/presence?c=' + PZ.conn, (name, list) => name === 'presence' && presenceApply(list), ctl.signal);
     } catch (e) {
       if (ctl.signal.aborted || e.status === 401) return; // 광장을 떠났거나 로그인 창이 처리한다
     }

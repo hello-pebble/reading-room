@@ -1394,9 +1394,12 @@ test('서버 광장 접속 인원:들어서면 연결해 인원을 보이고, �
   a.ev('Object.assign(sim, { x: 2, z: 5 }); syncPlazaChat()');
   await settle();
   assert.equal(srv.presence.length, 1, '광장 밖이어도 마을 안이면 접속으로 센다 (결정 #94)');
+  const conn = (calls(srv, 'GET', /^\/plaza\/presence\?c=/).at(-1) || { path: '' }).path.split('c=')[1];
+  assert.match(conn || '', /^[A-Za-z0-9-]{8,64}$/, '연결마다 이름(c)을 붙여 잇는다');
   a.ev("VIEW = 'room'; syncPlazaChat()");
   await settle();
   assert.equal(srv.presence.length, 0, '마을을 떠나면 연결을 끊는다');
+  assert.equal(calls(srv, 'POST', /^\/plaza\/presence\/leave/).at(-1).path, '/plaza/presence/leave?c=' + conn, '떠난다고 서버에 바로 알린다 (결정 #112)');
   assert.equal(a.ev('PZ.people'), null);
   fin(a);
 });

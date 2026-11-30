@@ -33,7 +33,19 @@ public class PlazaController {
 
     /** 광장 접속 인원 (SSE, 결정 #91): 연결한 동안 접속으로 세고, 명단이 바뀔 때마다 presence 이벤트를 보낸다 */
     @GetMapping(value = "/presence", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter presence(@RequestAttribute(UserIdFilter.ATTR) long uid) {
-        return presence.connect(uid);
+    public SseEmitter presence(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestParam(name = "c", required = false) String c) {
+        return presence.connect(uid, conn(c));
+    }
+
+    /** 광장을 떠날 때(다른 곳으로 가거나 탭을 닫을 때) 화면이 알린다. 연결이 끊긴 것을 서버가 알아챌 때까지 기다리지 않는다 */
+    @PostMapping("/presence/leave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leave(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestParam(name = "c", required = false) String c) {
+        presence.leave(uid, conn(c));
+    }
+
+    /** 연결 이름은 화면이 만든 무작위 글자(영문·숫자·-, 8~64자). 아니면 이름 없이 */
+    private static String conn(String c) {
+        return c != null && c.matches("[A-Za-z0-9-]{8,64}") ? c : null;
     }
 }

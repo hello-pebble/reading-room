@@ -1693,8 +1693,50 @@ test('내가 연 방 표시와 누구나 들어오는 방: 내 방 카드에 "�
   await settle();
   await settle();
   assert.deepEqual(calls(srv, 'POST', /^\/rooms\/join$/).at(-1).body, { code: 'OPEN2345' }, '게시판이 준 코드로 입장한다 (사람이 코드를 적지 않는다)');
-  assert.equal(calls(srv, 'POST', /\/agree$/).length, 1);
+  assert.equal(calls(srv, 'POST', new RegExp('^/rooms/' + pub.sid + '/agree$')).length, 1);
   assert.equal(a.ev('VIEW'), 'shared', '모닥불로 간다');
+  fin(a);
+});
+
+test('공개 방을 지금 피우면 초대 창 없이 바로 모닥불로 들어가고, 예약한 공개 방은 창을 닫고 알린다. 초대 방은 그대로 링크·코드 창 (결정 #109)', async () => {
+  const { srv, a } = await roomApp();
+  await toVillage(a);
+  a.ev(`openV('fire:new')`);
+  a.click('#panel [data-act=rkind][data-v=OWN]');
+  a.click('#panel [data-act=rvis][data-v=public]');
+  assert.match(text(a, 'panel'), /종료 후 7일 뒤에 사라지고/, '보관 안내는 피우기 전에 보인다');
+  a.click('#panel [data-act=rcreate]');
+  await settle();
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/agree$/).length, 1, '개설자의 보관 동의를 서버에 보낸다');
+  assert.equal(a.ev('VIEW'), 'shared', '모닥불로 바로 간다');
+  assert.equal(a.ev('panelView.created'), undefined);
+  assert.doesNotMatch(text(a, 'panel'), /초대 코드/);
+  a.ev(`closePanel()`);
+  // 예약한 공개 방: 들어갈 수 없으니 창만 닫는다
+  a.ev(`openV('fire:new')`);
+  a.click('#panel [data-act=rkind][data-v=OWN]');
+  a.click('#panel [data-act=rvis][data-v=public]');
+  a.click('#panel [data-act=rstart][data-v=later]');
+  a.ev(`panelView.nf.when = new Date(Date.now() + 2 * 86400e3).toISOString().slice(0, 16)`);
+  a.click('#panel [data-act=rcreate]');
+  await settle();
+  assert.equal(calls(srv, 'POST', /^\/rooms$/).length, 2);
+  assert.equal(a.ev('panelOpen'), null, '예약 방은 창을 닫는다');
+  assert.equal(a.ev('VIEW'), 'village');
+  fin(a);
+});
+
+test('체험판: 공개 방을 지금 피우면 초대 창 없이 바로 모닥불로 들어간다 (결정 #109)', () => {
+  const a = load();
+  a.ev("VIEW='village';openV('fire:new')");
+  a.click('#panel [data-act=rkind][data-v=OWN]');
+  a.click('#panel [data-act=rvis][data-v=public]');
+  a.click('#panel [data-act=rcreate]');
+  const room = a.state().news.find((n) => n.mine);
+  assert.equal(room.agreed, true);
+  assert.equal(a.ev('VIEW'), 'shared');
+  assert.equal(a.ev('panelView.created'), undefined);
   fin(a);
 });
 

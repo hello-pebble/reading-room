@@ -91,9 +91,7 @@ async function serverCreateRoom(nf, err) {
   try {
     const made = await API.post('/rooms', body);
     await loadRooms();
-    panelView.created = 'r' + made.id;
-    renderPanel();
-    toast('모닥불을 피웠어요');
+    afterCreate('r' + made.id); // 초대 방은 링크·코드 창, 공개 방은 바로 입장 (결정 #109)
   } catch (e) {
     err(e.message);
   } finally {

@@ -74,7 +74,7 @@ public class FriendService {
                 throw new ApiException(HttpStatus.CONFLICT, "REQUEST_RECEIVED", "상대가 먼저 친구 요청을 보냈어요. 받은 요청에서 수락해 주세요");
             Instant ended = Db.instant(pair, "ended_at");
             if (ended.plus(COOLDOWN).isAfter(now))
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "FRIEND_COOLDOWN", "이 사람에게는 하루 뒤에 다시 요청할 수 있어요");
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "FRIEND_COOLDOWN", "지금은 친구 요청을 보낼 수 없어요. 내일 다시 시도해 주세요");
         }
         if (friends.countPendingSent(userId) >= MAX_PENDING_SENT)
             throw new ApiException(HttpStatus.CONFLICT, "TOO_MANY_PENDING", "보낸 요청이 너무 많아요. 보낸 요청을 정리한 뒤 다시 보내 주세요");

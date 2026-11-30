@@ -125,7 +125,8 @@ class FriendTest extends ApiTestBase {
         long a = newUser("alice"), b = newUser("bobby");
         ask(a, b, 201);
         mvc.perform(POST(b, "/friends/requests/" + publicId(a) + "/reject", Map.of())).andExpect(status().isNoContent());
-        assertThat(ask(a, b, 429)).contains("FRIEND_COOLDOWN");
+        assertThat(ask(a, b, 429)).contains("FRIEND_COOLDOWN")
+                .contains("지금은 친구 요청을 보낼 수 없어요").doesNotContain("이 사람");   // 거절당했는지 드러나지 않는 문구 (결정 #115)
         assertThat(ask(b, a, 429)).contains("FRIEND_COOLDOWN");                 // 두 사람 누구도
         clock.advance(java.time.Duration.ofMinutes(24 * 60));
         ask(b, a, 201);                                                          // 하루 뒤에는 같은 행을 다시 쓴다

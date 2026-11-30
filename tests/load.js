@@ -365,7 +365,7 @@ function fakeServer() {
           if (rel(p) === 'SENT') return res(200, { ...person(o), relation: 'SENT' });
           if (rel(p) === 'FRIEND') return res(409, { error: 'ALREADY_FRIENDS', message: '이미 친구예요' });
           if (rel(p) === 'RECEIVED') return res(409, { error: 'REQUEST_RECEIVED', message: '상대가 먼저 친구 요청을 보냈어요. 받은 요청에서 수락해 주세요' });
-          if (p && t - p.endedAt < 86400000) return res(429, { error: 'FRIEND_COOLDOWN', message: '이 사람에게는 하루 뒤에 다시 요청할 수 있어요' });
+          if (p && t - p.endedAt < 86400000) return res(429, { error: 'FRIEND_COOLDOWN', message: '지금은 친구 요청을 보낼 수 없어요. 내일 다시 시도해 주세요' });
           if (p) Object.assign(p, { requester: user.id, status: 'PENDING', at: t, acceptedAt: null, endedAt: null });
           else srv.pairs.push({ lo: Math.min(user.id, o.id), hi: Math.max(user.id, o.id), requester: user.id, status: 'PENDING', at: t });
           return res(201, { ...person(o), relation: 'SENT' });

@@ -65,6 +65,23 @@ async function serverLaterToSofa(lb) {
   }
 }
 
+// 공유방의 책을 "나중에 읽을 책"에 담는다. 서버가 같은 ISBN이면 이미 담긴 책을 돌려준다
+async function serverAddLater(n) {
+  if (BOOK_BUSY.later) return;
+  BOOK_BUSY.later = true;
+  try {
+    const b = await API.post('/books', { title: roomBook(n), author: n.author || undefined, isbn: n.isbn || undefined, coverUrl: n.cover || undefined, status: 'LATER' });
+    if (!S.later.some((x) => x.id === b.id)) S.later.push({ ...bookFromServer(b, []), addedAt: kstYmd(b.startedAt) });
+    save();
+    toast('『' + b.title + '』' + eulReul(b.title) + ' "나중에 읽을 책"에 담았어요');
+    renderPanel();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    BOOK_BUSY.later = false;
+  }
+}
+
 // 소파에 책 올리기 (제목·저자 확인은 roomAction이 이미 했다)
 async function serverAddBook(title, author, totalPages) {
   if (BOOK_BUSY.add) return;

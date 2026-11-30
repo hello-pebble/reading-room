@@ -15,6 +15,10 @@ function rcAct(act, b) {
       toast('이미 소파에서 읽고 있어요');
       return true;
     }
+    if (API.enabled) {
+      serverAddLater(n); // 서버의 내 책에 LATER로 담는다 (books.js)
+      return true;
+    }
     S.later.push({
       id: Date.now(),
       title: n.book,

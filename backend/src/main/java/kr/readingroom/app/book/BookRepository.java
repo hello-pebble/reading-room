@@ -56,10 +56,10 @@ public class BookRepository {
                 startedAt, totalPages, currentPage, id);
     }
 
-    public Record insert(long userId, String isbn, String title, String author, String coverUrl, Integer totalPages, int currentPage, String startedAt) {
+    public Record insert(long userId, String isbn, String title, String author, String coverUrl, Integer totalPages, int currentPage, String status, String startedAt) {
         return dsl.fetchOne("""
                     insert into book(user_id, isbn, title, author, cover_url, total_pages, current_page, status, started_at)
-                    values (?, ?, ?, ?, ?, ?, ?, 'READING', ?::timestamptz) returning *""", userId, isbn, title, author, coverUrl, totalPages, currentPage, startedAt);
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz) returning *""", userId, isbn, title, author, coverUrl, totalPages, currentPage, status, startedAt);
     }
 
     public int fillTotalPages(Integer totalPages, long bookId) {

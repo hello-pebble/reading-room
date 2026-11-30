@@ -160,7 +160,7 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
-| POST | `/books` | 소파에 올리기 (`READING`) |
+| POST | `/books` | 소파에 올리기 (`READING`). `status: "LATER"`를 주면 나중에 읽을 책에 담는다(소파와 상관없음, 같은 ISBN이 이미 담겨 있으면 그 책을 돌려준다, 2026-11-30). 그 밖의 `status`는 400 `BAD_STATUS` |
 | PATCH | `/books/{id}` | 현재 쪽(`currentPage`), 전체 쪽(`totalPages`). 퍼센트는 서버·클라이언트가 계산 |
 | GET | `/books/search?q=` | 제목·저자·ISBN(10·13자리)·ISBN이 든 링크로 검색 → `[{title, author, totalPages, isbn, coverUrl}]` (최대 10개, 중복 ISBN 제거). 서버가 **제목 검색은 카카오 책 검색을 먼저**(키 `KAKAO_REST_KEY`가 있을 때, 쪽수는 없어 `null`), 없거나 실패·빈 결과면 국립중앙도서관 ISBN 서지정보 API(`SearchApi.do`, 제목 → 없으면 저자 순, ISBN은 정확히)를 호출한다(결정 #83). ISBN·링크·저자 검색은 국립중앙도서관만 쓴다. 카카오 결과는 검색어가 든 제목만 뒤로 보내고(같은 제목·시작하는 제목은 카카오 순서 유지), ISBN이 없거나 ISBN이 아닌 코드인 항목은 뒤로 보낸다. 제목 검색은 50개를 받아 같은 제목 → 검색어로 시작 → 검색어 포함 → 나머지(API 순서) 순으로 정렬해 10개를 주고, `author`의 역할 머리말(`저자 :`·`지은이:`)은 뗀다(결정 #82, 실제 응답 확인). 쪽수는 1~9999만 쓰고 없으면 `null`. 검색어가 비면·ISBN이 틀리면 400, 키가 없으면 503 `SEARCH_UNAVAILABLE`, 외부 실패면 502 `SEARCH_FAILED`. 인증키는 서버 환경변수 `NL_CERT_KEY`에만 둔다 (결정 #56). 로그인 없이 열려 있고, 대신 **IP당 1분에 30번**(`SEARCH_PER_MINUTE_PER_IP`)까지만 받는다. 넘으면 429 `TOO_MANY_REQUESTS`(검색어가 비었어도 한도를 채운 IP는 429가 먼저, 결정 #88). 메모리에만 세므로 서버를 다시 켜면 비워지고 서버가 여러 대면 대마다 센다. 화면 주소는 `CORS_ORIGINS`로 허용한다 |
 | GET | `/books?status=` · `/books/{id}` | 내 책 목록(상태별)·한 권. 남의 책은 404 |

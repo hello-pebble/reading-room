@@ -47,6 +47,21 @@ class BookTest extends ApiTestBase {
         mvc.perform(POST(newUser("bob"), "/books/" + later + "/start", Map.of())).andExpect(status().isNotFound());
     }
 
+    @Test
+    void createWithLaterStatusAddsToLaterListEvenWhileReadingAndOnlyOncePerIsbn() throws Exception {
+        long u = newUser("alice");
+        put(u, Map.of("title", "읽는 중"));
+        long id = body(mvc.perform(POST(u, "/books", Map.of("title", "데미안", "isbn", "9788937460449", "status", "LATER")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("LATER"))
+                .andExpect(jsonPath("$.currentPage").value(0)).andReturn()).get("id").asLong();
+        // 같은 ISBN을 다시 담으면 새로 만들지 않는다
+        mvc.perform(POST(u, "/books", Map.of("title", "데미안", "isbn", "9788937460449", "status", "LATER")))
+                .andExpect(jsonPath("$.id").value(id));
+        mvc.perform(GET(u, "/books?status=LATER")).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(POST(u, "/books", Map.of("title", "x", "status", "DONE")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_STATUS"));
+    }
+
     long put(long uid, Map<String, Object> b) throws Exception {
         return body(mvc.perform(POST(uid, "/books", b)).andExpect(status().isCreated()).andReturn()).get("id").asLong();
     }

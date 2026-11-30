@@ -41,11 +41,17 @@ public class BookService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_TITLE", "제목은 1~200자로 적어 주세요");
         Integer total = normTotal(b.totalPages());
         int cur = RequestJson.present(b.currentPage()) && b.currentPage().isNumber() ? (int) Math.max(0, Math.min(MAX_PAGES, b.currentPage().asLong())) : 0;
+        boolean toLater = "LATER".equals(b.status());
+        if (b.status() != null && !toLater && !"READING".equals(b.status()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_STATUS", "status는 READING 또는 LATER예요");
         try {
             Record later = b.isbn() == null || b.isbn().isBlank() ? null : bookRepository.findLaterByIsbn(userId, b.isbn().trim());
+            if (later != null && toLater) return view(owned(userId, later.get("id", Long.class)));   // 이미 담긴 책은 다시 만들지 않는다
+            if (toLater)             // 나중에 읽을 책에 담기(공유방 스포 안내 등): 소파와 상관없다
+                return view(bookRepository.insert(userId, b.isbn(), title.trim(), b.author(), b.coverUrl(), total, 0, "LATER", clock.instant().toString()));
             if (later != null)       // 공유방에서 가져와 "나중에 읽을 책"에 담긴 책이면 새로 만들지 않고 읽는 중으로 바꾼다(공유방 기록이 따라온다)
                 return view(bookRepository.promoteLater(later.get("id", Long.class), total, cur, clock.instant().toString()));
-            Record r = bookRepository.insert(userId, b.isbn(), title.trim(), b.author(), b.coverUrl(), total, cur, clock.instant().toString());
+            Record r = bookRepository.insert(userId, b.isbn(), title.trim(), b.author(), b.coverUrl(), total, cur, "READING", clock.instant().toString());
             return view(r);
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요");

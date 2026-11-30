@@ -1791,6 +1791,21 @@ test('서버 공유방 대화: 방을 열면 서버의 글을 불러와 보여 �
   fin(a);
 });
 
+test('서버 공유방 스포 안내의 [나중에 읽을 책에 담기]: 서버에 LATER로 저장되어 다시 불러와도 남는다', async () => {
+  const { srv, a } = await chatApp((s) => chatRoom(s));
+  const n = newsOf(a)[0];
+  await openChat(a, n);
+  a.ev(`rcAct('rcLater', { dataset: { id: '${n.id}' } })`);
+  await settle();
+  const c = calls(srv, 'POST', /^\/books$/).at(-1);
+  assert.equal(c.body.status, 'LATER');
+  assert.equal(c.body.title, '데미안');
+  a.ev('loadBooks()');
+  await settle();
+  assert.deepEqual(a.state().later.map((b) => b.title), ['데미안'], '다시 불러와도 남는다');
+  fin(a);
+});
+
 test('서버 공유방 대화: 열려 있는 동안 새 글만 받아 보고, 창을 닫으면 확인을 멈춘다', async () => {
   const { srv, a } = await chatApp((s) => chatRoom(s));
   await openChat(a, newsOf(a)[0]);

@@ -257,6 +257,10 @@ function fakeServer() {
       if (method === 'POST' && path === '/books') {
         const title = String(body.title == null ? '' : body.title).trim();
         if (!title || title.length > 200) return res(400, { error: 'BAD_TITLE', message: '제목은 1~200자로 적어 주세요' });
+        if (body.status === 'LATER') {
+          const had = body.isbn && books.find((b) => b.status === 'LATER' && b.isbn === body.isbn);
+          return res(201, bookView(had || mkBook(user, { ...body, title, status: 'LATER' })));
+        }
         if (books.some((b) => b.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요' });
         return res(201, bookView(mkBook(user, { ...body, title })));
       }

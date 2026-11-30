@@ -57,7 +57,13 @@ async function loadRooms() {
     }
     return n;
   });
+  S.news.forEach((n) => {
+    const o = old.get(n.id);
+    if (o && o.kind === 'SOON' && n.kind === 'OPEN' && n.alarm) // 알림 받기를 켠 방이 열렸다 (서버 푸시 전까지 열려 있는 화면이 알린다)
+      notify('이야기방이 열렸어요', n.title, 'room-' + n.id, () => openF('window'));
+  });
   const camp = VIEW === 'shared' && S.news.find((x) => x.id === CAMP_ID);
+  if (VIEW === 'shared' && (!camp || camp.kind === 'CLOSED')) return endCampToPlaza(0); // 있던 모닥불을 서버가 닫았다. 머문 시간은 서버가 센다
   if (camp && camp.parts && camp.parts.length + 1 !== camp.people) loadCampPeople(camp); // 누가 들어오거나 나갔다
   save();
   render();
@@ -65,6 +71,16 @@ async function loadRooms() {
   buildSr();
 }
 const roomsRefresh = () => loadRooms().catch((e) => toast(e.message));
+// 예정 방이 열릴 때나 열린 방이 끝날 때가 되면 서버에서 다시 받는다. 화면 시계로 상태를 바꾸지 않는다
+let ROOMS_DUE_AT = 0;
+function serverRoomsDue() {
+  if (!API.token) return;
+  const now = Date.now() + SES.skew; // 서버 시각
+  const due = S.news.some((n) => (n.kind === 'SOON' && now >= n.opensAt) || (n.kind === 'OPEN' && now >= n.closesAt));
+  if (!due || now < ROOMS_DUE_AT) return;
+  ROOMS_DUE_AT = now + 15000; // 서버가 아직 바꾸지 않았으면 15초 뒤에 다시 묻는다
+  roomsRefresh();
+}
 
 const ROOM_BUSY = {};
 let PENDING_JOIN = ''; // 초대 링크(#join=)로 열었을 때 로그인 뒤에 들어갈 코드

@@ -1806,6 +1806,43 @@ test('서버 공유방 스포 안내의 [나중에 읽을 책에 담기]: 서버
   fin(a);
 });
 
+test('서버 모닥불 상태는 서버 값: 화면 시계로 열림·종료를 바꾸지 않고 때가 되면 서버에서 다시 받는다. 내가 있던 모닥불이 꺼지면 광장으로', async () => {
+  let room;
+  const { srv, a } = await chatApp((s) => {
+    room = s.seedRoom('bob', { title: '예정 방', vis: 'PUBLIC', openAt: Date.now() + 3600e3 });
+  });
+  const n = () => newsOf(a).find((x) => x.title === '예정 방');
+  assert.equal(n().kind, 'SOON');
+  const before = calls(srv, 'GET', /^\/rooms$/).length;
+  // 화면 시계로는 열릴 때가 됐지만 서버는 아직 예정이다
+  a.ev(`S.news.find((x) => x.title === '예정 방').opensAt = Date.now() - 1000; fireSharedRoomsDue()`);
+  await settle();
+  assert.equal(calls(srv, 'GET', /^\/rooms$/).length, before + 1, '때가 되면 서버에서 다시 받는다');
+  assert.equal(n().kind, 'SOON', '서버가 예정이라고 하면 예정 그대로');
+  a.ev('fireSharedRoomsDue()');
+  await settle();
+  assert.equal(calls(srv, 'GET', /^\/rooms$/).length, before + 1, '바로 또 묻지 않는다');
+  // 서버가 열었다
+  room.openAt = Date.now() - 1000; // 시간이 흘러 서버도 열었다
+  a.ev(`S.news.find((x) => x.title === '예정 방').opensAt = Date.now() - 1000; ROOMS_DUE_AT = 0; fireSharedRoomsDue()`);
+  await settle();
+  assert.equal(n().kind, 'OPEN');
+  // 들어가 있던 모닥불을 서버가 닫으면 광장으로 나온다. 보관 기한은 서버 값
+  await openChat(a, n());
+  a.click('#panel [data-act=rcAgree]');
+  await settle();
+  await settle();
+  assert.equal(a.ev('VIEW'), 'shared');
+  room.closedAt = Date.now() - 1000;
+  a.ev(`S.news.find((x) => x.title === '예정 방').closesAt = Date.now() - 1000; ROOMS_DUE_AT = 0; fireSharedRoomsDue()`);
+  await settle();
+  await settle();
+  assert.equal(n().kind, 'CLOSED');
+  assert.equal(a.ev('VIEW'), 'village', '광장으로 돌아온다');
+  assert.equal(n().deleteAt, room.closedAt + 7 * 86400e3, '보관 기한은 서버가 준 값');
+  fin(a);
+});
+
 test('서버 공유방 대화: 열려 있는 동안 새 글만 받아 보고, 창을 닫으면 확인을 멈춘다', async () => {
   const { srv, a } = await chatApp((s) => chatRoom(s));
   await openChat(a, newsOf(a)[0]);

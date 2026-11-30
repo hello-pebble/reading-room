@@ -229,6 +229,7 @@ function sharedRoomAction(act, b) {
 }
 
 function fireSharedRoomsDue() {
+  if (API.enabled) return serverRoomsDue(); // 서버 방의 상태·보관 기한은 서버가 정한다 (rooms.js)
   // 종료 후 7일이 지난 공유방은 사라진다 (가져온 기록은 내 서재에 남는다)
   // 내가 만든 모닥불은 기간이 끝나면 종료되고, 그때부터 7일 보관된다
   S.news.forEach((n) => {

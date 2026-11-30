@@ -20,18 +20,24 @@ const recordFromServer = (s) => ({
   source: s.source,
   endedBy: s.endedBy,
 });
-// 화면에 있는 오늘 기록의 합. 서버가 센 오늘 분에서 빼서 todayBase에 넣으면, 화면 기록과 겹쳐 두 번 세지 않는다
-function sesLocalToday() {
-  const k = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }),
-    t = k(Date.now());
-  return S.sessions.filter((x) => k(x.endedAt || x.startedAt) === t).reduce((a, x) => a + x.minutes, 0);
-}
-// 오늘 읽은 시간만 서버에서 다시 받는다 (모닥불에서 나온 뒤처럼 서버가 센 시간이 늘었을 때)
+// 오늘 읽은 시간은 서버가 센다(하루 단위로 자르고 겹친 시간은 한 번만, 결정 #65). 기록이 바뀔 때마다 다시 받는다
 async function refreshToday() {
-  SES.todayBase = (await API.get('/me/reading-time')).minutes - sesLocalToday();
+  SES.todayBase = (await API.get('/me/reading-time')).minutes;
+  render();
+}
+// 소파 책의 누적 분·기록 수도 서버 값으로 맞춘다
+async function refreshBookTotals() {
+  const r = S.reading;
+  if (!r) return;
+  const b = await API.get('/books/' + r.id);
+  if (S.reading !== r) return;
+  Object.assign(r, { readMinutes: b.readMinutes, readCount: b.readCount });
+  save();
   render();
 }
 function sesRefresh() {
+  refreshToday().catch(() => {});
+  refreshBookTotals().catch(() => {});
   calRefresh(); // 독서한 날·연속일이 바뀐다 (calendar.js)
   save();
   panelView = {};

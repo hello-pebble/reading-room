@@ -24,6 +24,8 @@ function bookFromServer(b, notes) {
     notes: notes || [],
     rooms: [],
     startedAt: kstYmd(b.startedAt),
+    readMinutes: b.readMinutes || 0, // 이 책에 읽은 시간과 기록 수는 서버가 센다
+    readCount: b.readCount || 0,
   };
   if (b.status !== 'READING')
     Object.assign(book, { rating: b.rating || 0, review: b.oneLineReview || '', finishedAt: kstYmd(b.finishedAt) });
@@ -44,6 +46,42 @@ async function loadBooks() {
   save();
   render();
   if (panelOpen) renderPanel();
+}
+
+// 나중에 읽을 책을 소파에 올린다. 서버가 같은 책(번호)을 읽는 중으로 바꾸고, 공유방 기록은 그 책에 그대로 남는다
+async function serverLaterToSofa(lb) {
+  if (BOOK_BUSY.start) return;
+  BOOK_BUSY.start = true;
+  try {
+    const b = await API.post('/books/' + lb.id + '/start');
+    S.later = S.later.filter((x) => x.id !== lb.id);
+    S.reading = { ...bookFromServer(b, lb.notes || []), rooms: lb.rooms || [] };
+    save();
+    closePanel();
+    render();
+    toast('소파에 『' + b.title + '』' + eulReul(b.title) + ' 올렸어요');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    BOOK_BUSY.start = false;
+  }
+}
+
+// 공유방의 책을 "나중에 읽을 책"에 담는다. 서버가 같은 ISBN이면 이미 담긴 책을 돌려준다
+async function serverAddLater(n) {
+  if (BOOK_BUSY.later) return;
+  BOOK_BUSY.later = true;
+  try {
+    const b = await API.post('/books', { title: roomBook(n), author: n.author || undefined, isbn: n.isbn || undefined, coverUrl: n.cover || undefined, status: 'LATER' });
+    if (!S.later.some((x) => x.id === b.id)) S.later.push({ ...bookFromServer(b, []), addedAt: kstYmd(b.startedAt) });
+    save();
+    toast('『' + b.title + '』' + eulReul(b.title) + ' "나중에 읽을 책"에 담았어요');
+    renderPanel();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    BOOK_BUSY.later = false;
+  }
 }
 
 // 소파에 책 올리기 (제목·저자 확인은 roomAction이 이미 했다)
@@ -146,7 +184,11 @@ async function serverEndBook(kind, rating, review) {
       '/books/' + r.id + (kind === 'finish' ? '/finish' : '/drop'),
       kind === 'finish' ? { rating: rating || undefined, oneLineReview: review || undefined } : {},
     );
-    if (S.session) endSession(Date.now(), 'FINISH', true);
+    if (S.session) {
+      if (pipWin) pipDone(Math.floor((Date.now() - S.session.startedAt) / 60000));
+      S.session = null; // 켜져 있던 스탠드는 서버가 같이 껐다. 시간은 서버 값으로 다시 받는다
+    }
+    refreshToday().catch(() => {});
     (kind === 'finish' ? S.finished : S.dropped).push({ ...bookFromServer(b, r.notes), rooms: r.rooms || [] });
     S.reading = null;
     panelView = {};

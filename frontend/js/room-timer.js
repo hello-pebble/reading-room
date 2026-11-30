@@ -106,15 +106,22 @@ function fmtDay(e) {
   const d = new Date(e);
   return d.getMonth() + 1 + '.' + String(d.getDate()).padStart(2, '0');
 }
+// 책의 누적 분·기록 수. 서버 연결 모드는 서버가 센 값(책의 readMinutes·readCount)
+const bookById = (id) => [S.reading, ...S.finished, ...S.dropped, ...S.later].find((b) => b && b.id === id);
 function minOfBook(id) {
+  if (API.enabled) return (bookById(id) || {}).readMinutes || 0;
   return S.sessions.filter((x) => x.bookId === id).reduce((a, x) => a + x.minutes, 0);
+}
+function countOfBook(id) {
+  if (API.enabled) return (bookById(id) || {}).readCount || 0;
+  return S.sessions.filter((x) => x.bookId === id).length;
 }
 const fmtMin = (m) => (m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '') : m + '분');
 function todayMin() {
   const k = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }),
     t = k(Date.now());
-  const base = API.enabled ? SES.todayBase : 0; // 서버 연결 모드: 로그인 때 서버가 센 오늘 분에 이 화면에서 끝낸 기록을 더한다
-  return base + S.sessions.filter((x) => k(x.endedAt || x.startedAt) === t).reduce((a, x) => a + x.minutes, 0);
+  if (API.enabled) return SES.todayBase; // 서버 연결 모드: 서버가 센 오늘 분 (sessions.js)
+  return S.sessions.filter((x) => k(x.endedAt || x.startedAt) === t).reduce((a, x) => a + x.minutes, 0);
 } // 달력과 같은 기준: 한국 시간, 종료일에 세션 전체를 센다
 function startTimer() {
   if (!S.reading || S.session) return;

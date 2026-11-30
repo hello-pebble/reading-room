@@ -39,14 +39,41 @@ public class BookService {
         String title = b.title();
         if (title == null || title.isBlank() || title.length() > 200)
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_TITLE", "제목은 1~200자로 적어 주세요");
+        String author = b.author() == null || b.author().isEmpty() ? null : b.author();
+        if (author != null && author.length() > 200) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_AUTHOR", "저자는 200자까지 적어 주세요");
+        String cover = b.coverUrl() == null || b.coverUrl().isEmpty() ? null : b.coverUrl();
+        if (cover != null && (cover.length() > 1000 || !cover.matches("(?i)https?://\\S+")))   // 다른 사람 화면에도 그려지는 그림이라 웹 주소만
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_COVER", "표지는 http(s) 주소만 쓸 수 있어요");
+        String isbn = b.isbn() == null ? "" : b.isbn().replaceAll("[\\s-]", "");
+        if (!isbn.isEmpty() && !isbn.matches("\\d{9}[\\dXx]|\\d{13}"))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_ISBN", "ISBN은 10자리나 13자리 숫자예요");
+        isbn = isbn.isEmpty() ? null : isbn.toUpperCase();
         Integer total = normTotal(b.totalPages());
         int cur = RequestJson.present(b.currentPage()) && b.currentPage().isNumber() ? (int) Math.max(0, Math.min(MAX_PAGES, b.currentPage().asLong())) : 0;
+        boolean toLater = "LATER".equals(b.status());
+        if (b.status() != null && !toLater && !"READING".equals(b.status()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_STATUS", "status는 READING 또는 LATER예요");
         try {
-            Record later = b.isbn() == null || b.isbn().isBlank() ? null : bookRepository.findLaterByIsbn(userId, b.isbn().trim());
+            Record later = isbn == null ? null : bookRepository.findLaterByIsbn(userId, isbn);
+            if (later != null && toLater) return view(owned(userId, later.get("id", Long.class)));   // 이미 담긴 책은 다시 만들지 않는다
+            if (toLater)             // 나중에 읽을 책에 담기(공유방 스포 안내 등): 소파와 상관없다
+                return view(bookRepository.insert(userId, isbn, title.trim(), author, cover, total, 0, "LATER", clock.instant().toString()));
             if (later != null)       // 공유방에서 가져와 "나중에 읽을 책"에 담긴 책이면 새로 만들지 않고 읽는 중으로 바꾼다(공유방 기록이 따라온다)
                 return view(bookRepository.promoteLater(later.get("id", Long.class), total, cur, clock.instant().toString()));
-            Record r = bookRepository.insert(userId, b.isbn(), title.trim(), b.author(), b.coverUrl(), total, cur, clock.instant().toString());
+            Record r = bookRepository.insert(userId, isbn, title.trim(), author, cover, total, cur, "READING", clock.instant().toString());
             return view(r);
+        } catch (DuplicateKeyException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요");
+        }
+    }
+
+    /** 나중에 읽을 책을 소파에 올린다(LATER → READING). 공유방 기록은 같은 책이라 따라온다 */
+    public BookResponse start(long userId, long id) {
+        Record cur = owned(userId, id);
+        if (!"LATER".equals(cur.get("status", String.class)))
+            throw new ApiException(HttpStatus.CONFLICT, "NOT_LATER", "나중에 읽을 책만 소파에 올릴 수 있어요");
+        try {
+            return view(bookRepository.promoteLater(id, null, 0, clock.instant().toString()));
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요");
         }
@@ -99,10 +126,11 @@ public class BookService {
     public BookResponse view(Record r) {
         Integer total = r.get("total_pages", Integer.class);
         int page = r.get("current_page", Integer.class);
+        Record t = bookRepository.readTotals(r.get("id", Long.class)); // ponytail: 책마다 한 번 더 묻는다. 책장이 수백 권이 되면 목록 쿼리에 합쳐 넣는다
         return new BookResponse(r.get("id", Long.class), r.get("isbn", String.class), r.get("title", String.class),
                 r.get("author", String.class), r.get("cover_url", String.class), total, page, total == null ? null : percent(page, total),
                 r.get("status", String.class), r.get("rating", Short.class), r.get("one_line_review", String.class),
-                Db.instant(r, "started_at"), Db.instant(r, "finished_at"));
+                Db.instant(r, "started_at"), Db.instant(r, "finished_at"), t.get("minutes", Integer.class), t.get("n", Integer.class));
     }
 
 }

@@ -63,11 +63,11 @@ function calDataServer(off = 0) {
 
 function serverSetGoal(v) {
   v = Math.min(99, Math.max(1, Math.round(+v) || 1));
-  const ym = curYM();
   if (CAL.goalBusy || v === calDataServer(0).goal) return;
   CAL.goalBusy = true;
   API.put('/me/goal', { monthlyGoal: v })
     .then((g) => {
+      const ym = g.month || curYM(); // 어느 달의 목표인지는 서버 시각(한국 날짜)이 정한다
       CAL.months[ym] = {
         ...(CAL.months[ym] || { days: [], streak: 0, finishedCount: 0 }),
         goal: g.goal,

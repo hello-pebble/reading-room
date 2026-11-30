@@ -9,15 +9,19 @@ import org.springframework.stereotype.Repository;
 /** SQL 실행만 담당한다. 한도·권한·상태 규칙은 RoomService에서 한다. */
 @Repository
 public class RoomRepository {
-    /** 마을 게시판(BoardRepository)과 같은 열이라 BoardService.view로 응답을 만든다. 마지막 두 `?`는 (나, 방 조건) 순이다. */
-    private static final String VIEW = "select r.id, r.kind, r.title, r.isbn, r.visibility, r.open_at, r.close_at, r.closed_at, r.max_participants, r.invite_code, "
+    /** 방 한 줄의 열. 마을 게시판(BoardRepository)도 이 열을 써서 BoardService.view로 응답을 만든다. 첫 `?`는 나다.
+     *  book_title은 같은 책 방의 책(개설자가 고른 책), imported는 내가 내 서재로 가져왔는지. */
+    public static final String VIEW = "select r.id, r.kind, r.title, r.isbn, r.visibility, r.open_at, r.close_at, r.closed_at, r.max_participants, r.invite_code, "
             + "r.created_by, u.nickname as owner_nickname, "
             + "(select count(*) from room_participant p where p.room_id = r.id and p.left_at is null) as participants, "
             + "(me.user_id is not null and me.left_at is null) as joined, "
             + "(me.agreed_at is not null) as agreed, "
             + "(me.user_id is not null and me.left_at is null and exists (select 1 from room_message m where m.room_id = r.id and m.user_id <> me.user_id "
             + "and (me.last_read_at is null or m.created_at > me.last_read_at))) as unread, "
-            + "(al.user_id is not null) as alarm "
+            + "(al.user_id is not null) as alarm, "
+            + "(case when r.kind = 'SAME' then (select b.title from room_participant op join book b on b.id = op.book_id "
+            + "where op.room_id = r.id and op.user_id = r.created_by) end) as book_title, "
+            + "(me.user_id is not null and exists (select 1 from book_room_archive a where a.room_id = r.id and a.user_id = me.user_id)) as imported "
             + "from shared_room r join app_user u on u.id = r.created_by "
             + "left join room_participant me on me.room_id = r.id and me.user_id = ? "
             + "left join room_alarm al on al.room_id = r.id and al.user_id = me.user_id ";

@@ -25,6 +25,12 @@ public class BookRepository {
                 where id = ? returning *""", finishedAt, rating, review, maxPages, id);
     }
 
+    /** 이 책의 끝난 기록: 분 합(기록마다 내림)과 횟수 */
+    public Record readTotals(long bookId) {
+        return dsl.fetchOne("select coalesce(sum(floor(extract(epoch from ended_at - started_at) / 60)), 0)::int as minutes, count(*)::int as n "
+                + "from reading_session where book_id = ? and status = 'DONE'", bookId);
+    }
+
     public Record findOwned(long id, long userId) {
         return dsl.fetchOne("select * from book where id = ? and user_id = ?", id, userId);
     }
@@ -56,10 +62,10 @@ public class BookRepository {
                 startedAt, totalPages, currentPage, id);
     }
 
-    public Record insert(long userId, String isbn, String title, String author, String coverUrl, Integer totalPages, int currentPage, String startedAt) {
+    public Record insert(long userId, String isbn, String title, String author, String coverUrl, Integer totalPages, int currentPage, String status, String startedAt) {
         return dsl.fetchOne("""
                     insert into book(user_id, isbn, title, author, cover_url, total_pages, current_page, status, started_at)
-                    values (?, ?, ?, ?, ?, ?, ?, 'READING', ?::timestamptz) returning *""", userId, isbn, title, author, coverUrl, totalPages, currentPage, startedAt);
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz) returning *""", userId, isbn, title, author, coverUrl, totalPages, currentPage, status, startedAt);
     }
 
     public int fillTotalPages(Integer totalPages, long bookId) {

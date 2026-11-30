@@ -98,6 +98,26 @@ class RoomImportTest extends ApiTestBase {
     }
 
     @Test
+    void boardShowsTheRealBookTitleAndWhetherIImportedAndTodaysQuota() throws Exception {
+        long a = newUser("alice");
+        long ba = book(a, ISBN, "데미안", "DONE");
+        Room r = roomWith(m("kind", "SAME", "isbn", ISBN, "bookId", ba, "title", "금요일 독서회"), a, Map.of());
+        mvc.perform(GET(a, "/rooms")).andExpect(jsonPath("$[0].title").value("금요일 독서회"))
+                .andExpect(jsonPath("$[0].bookTitle").value("데미안")).andExpect(jsonPath("$[0].imported").value(false));
+        mvc.perform(GET(a, "/rooms/quota")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.madeToday").value(1)).andExpect(jsonPath("$.maxPerDay").value(3))
+                .andExpect(jsonPath("$.live").value(1)).andExpect(jsonPath("$.maxLive").value(2));
+        say(a, r, "좋았어요", null);
+        end(a, r);
+        mvc.perform(POST(a, "/rooms/" + r.id() + "/import", Map.of())).andExpect(status().isCreated());
+        mvc.perform(GET(a, "/rooms")).andExpect(jsonPath("$[0].imported").value(true));
+        mvc.perform(GET(a, "/rooms/quota")).andExpect(jsonPath("$.madeToday").value(1)).andExpect(jsonPath("$.live").value(0));
+        // 각자 읽기 방에는 함께 읽는 책이 없다
+        roomWith(m("kind", "OWN"), a, Map.of());
+        mvc.perform(GET(a, "/rooms")).andExpect(jsonPath("$[0].kind").value("OWN")).andExpect(jsonPath("$[0].bookTitle").doesNotExist());
+    }
+
+    @Test
     void importingAgainReturnsTheSameArchive() throws Exception {
         long a = newUser("alice");
         long ba = book(a, ISBN, "데미안", "READING");

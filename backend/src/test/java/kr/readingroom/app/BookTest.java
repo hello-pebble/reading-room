@@ -30,6 +30,65 @@ class BookTest extends ApiTestBase {
         assertThat(dsl.fetchCount(dsl.selectFrom("book"))).isEqualTo(1);
     }
 
+    @Test
+    void laterBookMovesToSofaOnlyWhenSofaIsEmpty() throws Exception {
+        long u = newUser("alice");
+        long later = dsl.fetchOne("insert into book(user_id, title, status) values (?, '나중에', 'LATER') returning id", u).get(0, Long.class);
+        long reading = put(u, Map.of("title", "읽는 중"));
+        mvc.perform(POST(u, "/books/" + later + "/start", Map.of()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("ALREADY_READING"));
+        mvc.perform(POST(u, "/books/" + reading + "/drop", Map.of())).andExpect(status().isOk());
+        mvc.perform(POST(u, "/books/" + later + "/start", Map.of()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(later))
+                .andExpect(jsonPath("$.status").value("READING")).andExpect(jsonPath("$.startedAt").exists());
+        // 읽는 중인 책, 남의 책은 올릴 수 없다
+        mvc.perform(POST(u, "/books/" + later + "/start", Map.of()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("NOT_LATER"));
+        mvc.perform(POST(newUser("bob"), "/books/" + later + "/start", Map.of())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createWithLaterStatusAddsToLaterListEvenWhileReadingAndOnlyOncePerIsbn() throws Exception {
+        long u = newUser("alice");
+        put(u, Map.of("title", "읽는 중"));
+        long id = body(mvc.perform(POST(u, "/books", Map.of("title", "데미안", "isbn", "9788937460449", "status", "LATER")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("LATER"))
+                .andExpect(jsonPath("$.currentPage").value(0)).andReturn()).get("id").asLong();
+        // 같은 ISBN을 다시 담으면 새로 만들지 않는다
+        mvc.perform(POST(u, "/books", Map.of("title", "데미안", "isbn", "9788937460449", "status", "LATER")))
+                .andExpect(jsonPath("$.id").value(id));
+        mvc.perform(GET(u, "/books?status=LATER")).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(POST(u, "/books", Map.of("title", "x", "status", "DONE")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_STATUS"));
+    }
+
+    @Test
+    void bookCarriesItsReadMinutesAndRecordCountFromTheServer() throws Exception {
+        long u = newUser("alice");
+        long id = put(u, Map.of("title", "책"));
+        mvc.perform(GET(u, "/books/" + id)).andExpect(jsonPath("$.readMinutes").value(0)).andExpect(jsonPath("$.readCount").value(0));
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 45))).andExpect(status().isCreated());
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 20, "daysAgo", 1))).andExpect(status().isCreated());
+        mvc.perform(GET(u, "/books/" + id)).andExpect(jsonPath("$.readMinutes").value(65)).andExpect(jsonPath("$.readCount").value(2));
+        mvc.perform(GET(u, "/books?status=READING")).andExpect(jsonPath("$[0].readMinutes").value(65));
+    }
+
+    @Test
+    void bookFieldsAreCheckedOnTheServer() throws Exception {
+        long u = newUser("alice");
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "coverUrl", "javascript:alert(1)")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_COVER"));
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "coverUrl", "https://img/" + "a".repeat(1000))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_COVER"));
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "author", "가".repeat(201))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_AUTHOR"));
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "isbn", "97889-<script>")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_ISBN"));
+        assertThat(dsl.fetchCount(dsl.selectFrom("book"))).isZero();
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "author", "헤세", "isbn", "978-89-374-6044-9", "coverUrl", "http://img/c.jpg")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.isbn").value("9788937460449"));
+    }
+
     long put(long uid, Map<String, Object> b) throws Exception {
         return body(mvc.perform(POST(uid, "/books", b)).andExpect(status().isCreated()).andReturn()).get("id").asLong();
     }

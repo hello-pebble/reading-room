@@ -17,6 +17,7 @@ import kr.readingroom.app.room.dto.CloseRoomResponse;
 import kr.readingroom.app.room.dto.CreateRoomRequest;
 import kr.readingroom.app.room.dto.InvitePreviewResponse;
 import kr.readingroom.app.room.dto.JoinRoomRequest;
+import kr.readingroom.app.room.dto.RoomQuotaResponse;
 import kr.readingroom.app.village.BoardService;
 import kr.readingroom.app.village.dto.RoomResponse;
 import org.jooq.Record;
@@ -76,8 +77,7 @@ public class RoomService {
         rooms.lockUser(userId);                                       // 같은 사용자의 동시 개설을 한 줄로 세운다
         if (rooms.countLive(userId, now) >= MAX_LIVE)
             throw new ApiException(HttpStatus.CONFLICT, "ROOM_LIMIT_LIVE", "동시에 열 수 있는 모닥불은 " + MAX_LIVE + "개예요");
-        LocalDate today = now.atZone(ClockConfig.SEOUL).toLocalDate();
-        if (rooms.countOpened(userId, today.atStartOfDay(ClockConfig.SEOUL).toInstant(), today.plusDays(1).atStartOfDay(ClockConfig.SEOUL).toInstant()) >= MAX_PER_DAY)
+        if (madeToday(userId, now) >= MAX_PER_DAY)
             throw new ApiException(HttpStatus.CONFLICT, "ROOM_LIMIT_DAILY", "하루에 " + MAX_PER_DAY + "번까지 열 수 있어요. 취소한 방도 세어요. 내일 다시 열어 주세요");
 
         String title = body.title() != null && !body.title().isEmpty() ? body.title()
@@ -93,6 +93,17 @@ public class RoomService {
     }
 
     /** 초대 링크 미리보기. 취소돼 없어졌거나 보관 7일이 지난 방은 404, 종료된 방은 status CLOSED로 보여 준다. */
+    private int madeToday(long userId, Instant now) {
+        LocalDate today = now.atZone(ClockConfig.SEOUL).toLocalDate();
+        return rooms.countOpened(userId, today.atStartOfDay(ClockConfig.SEOUL).toInstant(), today.plusDays(1).atStartOfDay(ClockConfig.SEOUL).toInstant());
+    }
+
+    /** 개설 창의 "오늘 개설 N/3 · 동시에 2개까지" (막는 것은 create가 같은 값으로 한다) */
+    public RoomQuotaResponse quota(long userId) {
+        Instant now = clock.instant();
+        return new RoomQuotaResponse(madeToday(userId, now), MAX_PER_DAY, rooms.countLive(userId, now), MAX_LIVE);
+    }
+
     public InvitePreviewResponse preview(String code) {
         Record r = rooms.viewByCode(normalize(code));
         RoomResponse v = r == null ? null : BoardService.view(r, 0, clock.instant());

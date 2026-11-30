@@ -67,7 +67,11 @@ function fakeServer() {
   const issue = (u) => { const t = 'tok-' + ++seq; tokens[t] = u; return t; };
   // 책·메모 (서버 규칙을 화면 테스트에 필요한 만큼만 흉내 낸다: 소파는 한 권, 제목 필수, 쪽수는 올라가기만 한다)
   const pct = (b) => (b.totalPages ? Math.min(100, Math.floor((b.currentPage / b.totalPages) * 100)) : null);
-  const bookView = (b) => { const { notes, ...rest } = b; return { ...rest, percent: pct(b) }; };
+  const bookView = (b) => {
+    const { notes, ...rest } = b;
+    const done = Object.values(users).flatMap((u) => u.sess || []).filter((s) => s.bookId === b.id && s.status === 'DONE');
+    return { ...rest, percent: pct(b), readMinutes: done.reduce((a, s) => a + Math.floor((s.endedAt - s.startedAt) / 60000), 0), readCount: done.length };
+  };
   const mkBook = (u, o) => {
     const b = { id: ++seq, isbn: o.isbn || null, title: o.title, author: o.author || null, coverUrl: o.coverUrl || null, totalPages: o.totalPages || null,
       currentPage: o.currentPage || 0, status: o.status || 'READING', rating: o.rating || null, oneLineReview: o.oneLineReview || null,
@@ -105,7 +109,7 @@ function fakeServer() {
     seedRoom(label, o = {}) {
       const u = users[label], open = o.openAt == null ? Date.now() + srv.skew : o.openAt;
       const r = { id: ++seq, kind: o.kind || 'SAME', title: o.title || '같이 읽기', isbn: o.isbn || '9780000000001', openAt: open, closeAt: open + (o.hours || 3) * 3600000, closedAt: null,
-        max: o.max || 8, code: o.code || 'INVITE' + seq, vis: o.vis || 'INVITE', parts: [{ uid: u.id, agreed: false, left: false }] };
+        max: o.max || 8, code: o.code || 'INVITE' + seq, vis: o.vis || 'INVITE', bookTitle: o.bookTitle || null, parts: [{ uid: u.id, agreed: false, left: false }] };
       srv.rooms.push(r);
       return r;
     },
@@ -257,6 +261,10 @@ function fakeServer() {
       if (method === 'POST' && path === '/books') {
         const title = String(body.title == null ? '' : body.title).trim();
         if (!title || title.length > 200) return res(400, { error: 'BAD_TITLE', message: '제목은 1~200자로 적어 주세요' });
+        if (body.status === 'LATER') {
+          const had = body.isbn && books.find((b) => b.status === 'LATER' && b.isbn === body.isbn);
+          return res(201, bookView(had || mkBook(user, { ...body, title, status: 'LATER' })));
+        }
         if (books.some((b) => b.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요' });
         return res(201, bookView(mkBook(user, { ...body, title })));
       }
@@ -291,7 +299,8 @@ function fakeServer() {
           joined: !!me && !me.left, agreed: !!me && !me.left && !!me.agreed,
           unread: !!me && !me.left && !!me.agreed && (r.msgs || []).some((x) => x.uid !== user.id && x.at > (me.lastRead || 0)), alarm: !!(me && !me.left && me.alarm),
           ownerNickname: Object.values(users).find((u) => u.id === r.parts[0].uid).nickname, visibility: r.vis || 'INVITE',
-          inviteCode: r.parts[0].uid === user.id || r.vis === 'PUBLIC' ? r.code : null }; // 공개 방은 코드를 누구에게나 (결정 #101)
+          inviteCode: r.parts[0].uid === user.id || r.vis === 'PUBLIC' ? r.code : null, // 공개 방은 코드를 누구에게나 (결정 #101)
+          ...(r.kind === 'SAME' && r.bookTitle ? { bookTitle: r.bookTitle } : {}), imported: (user.imports || []).some((x) => x.roomId === r.id) };
       };
       const mineRooms = () => srv.rooms.filter((r) => { const p = r.parts.find((x) => x.uid === user.id); return p && !p.left; });
       // 모닥불 참여자 명단 (참여 중이면 동의 전에도. 들어온 순, 나간 사람 제외, 결정 #92)
@@ -451,6 +460,10 @@ function fakeServer() {
         }
       }
       // 게시판: 내가 만들었거나 참여 중인 방 + 아직 끝나지 않은 남의 방 (결정 #97)
+      if (method === 'GET' && path === '/rooms/quota') {
+        const own = srv.rooms.filter((r) => r.parts[0].uid === user.id);
+        return res(200, { madeToday: own.length, maxPerDay: 3, live: own.filter((r) => roomStatus(r) !== 'CLOSED').length, maxLive: 2 });
+      }
       if (method === 'GET' && path === '/rooms') return res(200, srv.rooms.filter((r) => mineRooms().includes(r) || roomStatus(r) !== 'CLOSED').map(roomRow));
       if (method === 'POST' && path === '/rooms') {
         if (body.kind !== 'SAME' && body.kind !== 'OWN') return res(400, { error: 'BAD_KIND', message: '방 종류를 골라 주세요' });
@@ -462,7 +475,7 @@ function fakeServer() {
         if (mineLive >= 2) return res(409, { error: 'ROOM_LIMIT_LIVE', message: '동시에 열 수 있는 모닥불은 2개예요. 하나를 끝낸 뒤에 다시 피워 주세요' });
         if (srv.rooms.filter((r) => r.parts[0].uid === user.id).length >= 3) return res(409, { error: 'ROOM_LIMIT_DAILY', message: '모닥불은 하루에 3번까지 피울 수 있어요. 내일 다시 피워 주세요' });
         const bk = body.bookId && books.find((b) => b.id === body.bookId);
-        const r = { id: ++seq, kind: body.kind, title: body.title || (body.kind === 'OWN' ? user.nickname + '의 모닥불' : '『' + (bk ? bk.title : '책') + '』 같이 읽기'), isbn: body.kind === 'SAME' ? body.isbn : null,
+        const r = { id: ++seq, bookTitle: bk ? bk.title : null, kind: body.kind, title: body.title || (body.kind === 'OWN' ? user.nickname + '의 모닥불' : '『' + (bk ? bk.title : '책') + '』 같이 읽기'), isbn: body.kind === 'SAME' ? body.isbn : null,
           openAt: open, closeAt: open + (body.hours || 3) * 3600000, closedAt: null, max: body.maxParticipants, code: 'CODE' + String(seq).padStart(4, '0'), vis: body.visibility || 'INVITE', parts: [{ uid: user.id, agreed: false, left: false }] };
         srv.rooms.push(r);
         return res(201, roomRow(r));
@@ -602,6 +615,12 @@ function fakeServer() {
         const b = books.find((x) => x.id === +m[1]);
         if (!b) return res(404, { error: 'NOT_FOUND', message: '책을 찾을 수 없어요' });
         const sub = m[2] || '';
+        if (method === 'POST' && sub === '/start') {
+          if (b.status !== 'LATER') return res(409, { error: 'NOT_LATER', message: '나중에 읽을 책만 소파에 올릴 수 있어요' });
+          if (books.some((x) => x.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요' });
+          Object.assign(b, { status: 'READING', currentPage: 0, startedAt: new Date(srv.now()).toISOString() });
+          return res(200, bookView(b));
+        }
         if (method === 'PATCH' && !sub) {
           if (body.totalPages !== undefined) b.totalPages = body.totalPages >= 1 ? Math.min(9999, body.totalPages) : null;
           if (body.currentPage !== undefined) b.currentPage = Math.max(0, body.currentPage || 0);
@@ -612,6 +631,7 @@ function fakeServer() {
           return res(200, (user.imports || []).filter((x) => x.bookId === b.id).reverse().map((x) => ({ ...x.view, messages: x.msgs.map((g) => ({ mine: g.uid === user.id,
             author: g.uid === user.id ? '나' : names[g.uid] || (names[g.uid] = '참여자 ' + String.fromCharCode(65 + k++)), page: g.page, content: g.content, createdAt: iso(g.at) })) })));
         }
+        if (method === 'GET' && !sub) return res(200, bookView(b));
         if (method === 'GET' && sub === '/notes') return res(200, b.notes.slice().reverse());
         if (method === 'POST' && sub === '/notes') {
           const content = String(body.content == null ? '' : body.content);

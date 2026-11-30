@@ -62,7 +62,7 @@ function createPanel() {
         )}${nf.vis === 'public' ? `<p class="muted" style="margin:6px 0 0">코드 없이 누구나 들어올 수 있어요. ${nf.start === 'now' ? '피우면 바로 모닥불로 들어가요. ' : ''}이 방의 글은 종료 후 7일 뒤에 사라지고, 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>` : ''}`
       : '<p class="muted" style="margin:10px 0 0">초대 링크로 부른 친구만 들어올 수 있어요.</p>'
   }
-  <p class="muted" style="margin:10px 0 0">오늘 개설 ${roomsMadeToday()}/3 · 동시에 2개까지</p>
+  <p class="muted" style="margin:10px 0 0">오늘 개설 ${API.enabled ? roomQuotaText() : roomsMadeToday()}/3 · 동시에 2개까지</p>
   <label for="rmax">최대 인원</label><input id="rmax" type="number" min="2" max="${RMAX}" value="${nf.max}" style="width:100px">
   
   <div class="err" id="rerr"></div>
@@ -70,6 +70,21 @@ function createPanel() {
   );
 }
 const kstDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+// 서버 연결 모드의 오늘 개설 횟수는 서버가 센다(취소한 방 포함). 창을 열 때 한 번 받는다
+function roomQuotaText() {
+  if (panelView.quota) return panelView.quota.madeToday;
+  if (!panelView.quotaAsked) {
+    panelView.quotaAsked = true;
+    const pv = panelView;
+    API.get('/rooms/quota')
+      .then((q) => {
+        pv.quota = q;
+        if (panelView === pv) renderPanel();
+      })
+      .catch(() => {});
+  }
+  return '–';
+}
 const roomsMadeToday = () => S.roomLog.filter((t) => kstDay(t) === kstDay(Date.now())).length; // 취소해도 세지 않고 쓴 횟수로 센다
 function createRoom() {
   const nf = panelView.nf,

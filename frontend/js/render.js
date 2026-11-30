@@ -91,7 +91,7 @@ function render() {
     );
   document.getElementById('online').textContent = API.enabled
     ? ''
-    : '접속 (' + String(NPCS.length + 1).padStart(2, '0') + '/' + VMAX + ')'; // 마을 접속 인원/정원. 체험판은 보이는 이웃 수 + 나
+    : '접속 ' + (NPCS.length + 1) + '명'; // 마을 접속 인원(정원 없음, 결정 #110). 체험판은 보이는 이웃 수 + 나
   document.getElementById('hdrStats').textContent = hdrText(lampOn ? ' · ⏱ ' + fmtHMS(elapsed()) : '');
   renderNotice();
   document.getElementById('hdrAvatar').innerHTML = G3

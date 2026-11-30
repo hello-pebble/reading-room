@@ -1361,7 +1361,7 @@ test('서버 광장: 들어가면 서버의 최근 글을 불러오고 내 글�
   assert.match(pzLog(a).querySelector('.msg.me').textContent, /반가워요/);
   assert.ok(calls(srv, 'GET', /^\/plaza\/messages$/).length >= 1, '광장에 들어서면 받아 와요(로그인 때 이웃집 주인을 뽑으며 한 번 더 부른다)');
   assert.ok(!a.state().plaza.some((m) => /^@/.test(m.who)), '가짜 이웃의 말은 서버 연결 모드에 없어요');
-  assert.match(a.doc.getElementById('pzHead').textContent, /접속 \(01\/100\)/, '광장 접속 인원은 서버가 센다 (결정 #91)');
+  assert.match(a.doc.getElementById('pzHead').textContent, /접속 1명/, '광장 접속 인원은 서버가 센다 (결정 #91)');
   fin(a);
 });
 
@@ -1383,14 +1383,14 @@ test('서버 광장 접속 인원:들어서면 연결해 인원을 보이고, �
   const head = () => a.doc.getElementById('pzHead').textContent;
   await enterPlaza(a);
   assert.equal(srv.presence.length, 1, '광장에 들어서면 접속으로 센다');
-  assert.match(head(), /접속 \(01\/100\)/);
+  assert.match(head(), /접속 1명/);
   const bye = srv.joinPlaza('bob');
   await sleep(30);
-  assert.match(head(), /접속 \(02\/100\)/);
+  assert.match(head(), /접속 2명/);
   assert.equal(a.ev('PZ.people.map((p) => p.nickname).join()'), '밥','나는 빼고 다른 사람만 광장에 세운다');
   bye();
   await sleep(30);
-  assert.match(head(), /접속 \(01\/100\)/);
+  assert.match(head(), /접속 1명/);
   a.ev('Object.assign(sim, { x: 2, z: 5 }); syncPlazaChat()');
   await settle();
   assert.equal(srv.presence.length, 1, '광장 밖이어도 마을 안이면 접속으로 센다 (결정 #94)');
@@ -1788,6 +1788,75 @@ test('서버 공유방 대화: 방을 열면 서버의 글을 불러와 보여 �
   assert.match(html, /나간 참여자/);
   assert.match(html, /12쪽/);
   assert.ok(calls(srv, 'GET', /\/messages$/).length >= 1);
+  fin(a);
+});
+
+test('서버 공유방 스포 안내의 [나중에 읽을 책에 담기]: 서버에 LATER로 저장되어 다시 불러와도 남는다', async () => {
+  const { srv, a } = await chatApp((s) => chatRoom(s));
+  const n = newsOf(a)[0];
+  await openChat(a, n);
+  a.ev(`rcAct('rcLater', { dataset: { id: '${n.id}' } })`);
+  await settle();
+  const c = calls(srv, 'POST', /^\/books$/).at(-1);
+  assert.equal(c.body.status, 'LATER');
+  assert.equal(c.body.title, '데미안');
+  a.ev('loadBooks()');
+  await settle();
+  assert.deepEqual(a.state().later.map((b) => b.title), ['데미안'], '다시 불러와도 남는다');
+  fin(a);
+});
+
+test('서버 모닥불 상태는 서버 값: 화면 시계로 열림·종료를 바꾸지 않고 때가 되면 서버에서 다시 받는다. 내가 있던 모닥불이 꺼지면 광장으로', async () => {
+  let room;
+  const { srv, a } = await chatApp((s) => {
+    room = s.seedRoom('bob', { title: '예정 방', vis: 'PUBLIC', openAt: Date.now() + 3600e3 });
+  });
+  const n = () => newsOf(a).find((x) => x.title === '예정 방');
+  assert.equal(n().kind, 'SOON');
+  const before = calls(srv, 'GET', /^\/rooms$/).length;
+  // 화면 시계로는 열릴 때가 됐지만 서버는 아직 예정이다
+  a.ev(`S.news.find((x) => x.title === '예정 방').opensAt = Date.now() - 1000; fireSharedRoomsDue()`);
+  await settle();
+  assert.equal(calls(srv, 'GET', /^\/rooms$/).length, before + 1, '때가 되면 서버에서 다시 받는다');
+  assert.equal(n().kind, 'SOON', '서버가 예정이라고 하면 예정 그대로');
+  a.ev('fireSharedRoomsDue()');
+  await settle();
+  assert.equal(calls(srv, 'GET', /^\/rooms$/).length, before + 1, '바로 또 묻지 않는다');
+  // 서버가 열었다
+  room.openAt = Date.now() - 1000; // 시간이 흘러 서버도 열었다
+  a.ev(`S.news.find((x) => x.title === '예정 방').opensAt = Date.now() - 1000; ROOMS_DUE_AT = 0; fireSharedRoomsDue()`);
+  await settle();
+  assert.equal(n().kind, 'OPEN');
+  // 들어가 있던 모닥불을 서버가 닫으면 광장으로 나온다. 보관 기한은 서버 값
+  await openChat(a, n());
+  a.click('#panel [data-act=rcAgree]');
+  await settle();
+  await settle();
+  assert.equal(a.ev('VIEW'), 'shared');
+  room.closedAt = Date.now() - 1000;
+  a.ev(`S.news.find((x) => x.title === '예정 방').closesAt = Date.now() - 1000; ROOMS_DUE_AT = 0; fireSharedRoomsDue()`);
+  await settle();
+  await settle();
+  assert.equal(n().kind, 'CLOSED');
+  assert.equal(a.ev('VIEW'), 'village', '광장으로 돌아온다');
+  assert.equal(n().deleteAt, room.closedAt + 7 * 86400e3, '보관 기한은 서버가 준 값');
+  fin(a);
+});
+
+test('서버 방의 책·가져옴·개설 횟수는 서버 값: 방 이름을 직접 지어도 책은 서버의 bookTitle, 가져옴 표시는 서버의 imported, "오늘 개설 N/3"은 /rooms/quota', async () => {
+  const { srv, a } = await chatApp((s) => chatRoom(s, { title: '금요일 독서회', bookTitle: '데미안' }));
+  const n = newsOf(a)[0];
+  assert.equal(n.book, '데미안', '방 이름에서 짐작하지 않는다');
+  assert.equal(n.done, false);
+  srv.users.alice.imports = [{ roomId: n.sid, bookId: 0, view: {}, msgs: [] }];
+  a.ev('loadRooms()');
+  await settle();
+  assert.equal(newsOf(a)[0].done, true, '가져옴은 서버가 기억한다(다른 기기에서도)');
+  await toVillage(a);
+  a.ev(`openV('fire:new')`);
+  await settle();
+  assert.equal(calls(srv, 'GET', /^\/rooms\/quota$/).length, 1);
+  assert.match(text(a, 'panel'), /오늘 개설 0\/3 · 동시에 2개까지/);
   fin(a);
 });
 
@@ -2402,6 +2471,50 @@ const searchOf = async (a, q) => {
   await settle();
   return JSON.parse(a.ev('JSON.stringify(window.__r)'));
 };
+
+test('서버 나중에 읽을 책 → 소파: 서버의 POST /books/{id}/start로 올리고, 다시 불러와도 소파에 있다', async () => {
+  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '나중 책', status: 'LATER' }));
+  const later = a.state().later[0];
+  a.ev(`roomAction('laterToSofa', { dataset: { id: '${later.id}' } })`);
+  await settle();
+  assert.equal(calls(srv, 'POST', new RegExp('^/books/' + later.id + '/start$')).length, 1);
+  assert.equal(a.state().reading.id, later.id, '서버의 책 번호 그대로 소파에 있다');
+  assert.equal(a.state().later.length, 0);
+  a.ev('loadBooks()');
+  await settle();
+  assert.equal(a.state().reading.title, '나중 책', '다시 불러와도 소파에 있다');
+  fin(a);
+});
+
+test('서버 읽은 시간은 서버 값: 오늘 읽은 시간은 /me/reading-time, 책별 누적·기록 수는 책의 readMinutes·readCount (새로고침해도 같다)', async () => {
+  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '읽는 책' }));
+  const id = a.state().reading.id;
+  assert.equal(a.ev(`minOfBook(${id})`), 0);
+  await a.ev(`serverManual(45, 0)`);
+  await settle();
+  await settle();
+  assert.equal(a.ev('todayMin()'), 45, '오늘 읽은 시간은 서버가 센 값');
+  assert.equal(a.ev(`minOfBook(${id})`), 45);
+  assert.equal(a.ev(`countOfBook(${id})`), 1);
+  a.ev('loadSession(); loadBooks()');
+  await settle();
+  await settle();
+  assert.equal(a.ev(`minOfBook(${id})`), 45, '새로고침해도 누적이 남는다');
+  assert.equal(a.ev('todayMin()'), 45);
+  fin(a);
+});
+
+test('서버 월 목표: 저장한 목표는 서버가 정한 달(응답의 month)에 넣는다(기기 시계가 다른 달이어도)', async () => {
+  const { srv, a } = await bookApp();
+  srv.skew = 40 * 86400e3; // 서버는 다음 달
+  const next = new Date(Date.now() + srv.skew).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }).slice(0, 7);
+  a.ev('serverSetGoal(7)');
+  await settle();
+  assert.equal(calls(srv, 'PUT', /^\/me\/goal$/).length, 1);
+  assert.equal(a.ev(`CAL.months['${next}'] && CAL.months['${next}'].goal`), 7, '서버의 달에 들어간다');
+  assert.notEqual(a.ev(`(CAL.months[curYM()] || {}).goal`), 7, '기기 시계의 달은 건드리지 않는다');
+  fin(a);
+});
 
 test('서버 책 검색: 서버 연결 모드에서는 서버의 /books/search로 찾고 화면 모양으로 바꾼다(로그인 토큰은 필요 없다)', async () => {
   const { srv, a } = await bookApp();

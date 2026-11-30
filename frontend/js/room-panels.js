@@ -170,7 +170,7 @@ function shelfPanel() {
     return (
       head('책장') +
       `<button class="ghost" data-act="back" style="padding:4px 0">← 목록</button>
-   <div class="row" style="margin-top:6px">${bthumb(b)}<div><b>『${esc(b.title)}』</b><div class="muted">${esc(b.author)} · ${later ? '나중에 읽을 책' : v.drop ? '포기' : shortDate(b.finishedAt) + ' 완독'}</div>${!later && minOfBook(b.id) > 0 ? `<div class="muted">⏱ 읽은 시간 ${fmtMin(minOfBook(b.id))} · 기록 ${S.sessions.filter((x) => x.bookId === b.id).length}번</div>` : ''}</div></div>
+   <div class="row" style="margin-top:6px">${bthumb(b)}<div><b>『${esc(b.title)}』</b><div class="muted">${esc(b.author)} · ${later ? '나중에 읽을 책' : v.drop ? '포기' : shortDate(b.finishedAt) + ' 완독'}</div>${!later && minOfBook(b.id) > 0 ? `<div class="muted">⏱ 읽은 시간 ${fmtMin(minOfBook(b.id))} · 기록 ${countOfBook(b.id)}번</div>` : ''}</div></div>
    ${later ? `<button class="primary" data-act="laterToSofa" data-id="${b.id}" style="width:100%;margin-top:8px">소파에 올리기</button>` : ''}
    <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`
     );

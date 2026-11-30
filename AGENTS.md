@@ -40,7 +40,7 @@ npm run verify     # 문법 검사 + 시나리오 테스트. 통과해야 커밋
 ## 지금 상태와 다음 작업
 
 - **배포:** 서버 jar가 화면까지 낸다(결정 #86). 운영은 오라클 VM 컨테이너 + Caddy + Supabase 서울, 주소 `https://readingroom.duckdns.org`(결정 #90, `docs/DEPLOY.md`). 자동 배포는 없고 `main` 머지 뒤 VM에서 `rr-deploy`로 다시 빌드해 교체한다. 버전 이름은 git 태그(GitHub 릴리스)에서 온다. 화면 설정은 `frontend/config.js`(프로토타입, 서버 없음)와 jar의 `static/config.js`(같은 주소 서버 연결)로 갈린다.
-- **끝난 것:** 내 방, 책 검색(카카오 우선·국립중앙도서관 쪽수), 마을(광장 대화 300자·접속 인원 SSE), 공유방(개설·공개 범위·초대 코드 입장·대화·알림·가져오기·머문 시간·참여자 명단), 이웃집 책 추천, 친구 목록·친구 이웃집(결정 #107, 집 8채에 친구, 방문·추천은 친구만), 게스트 시작·기기 이전 코드, 구글 로그인(서버만). 화면은 서버 연결 모드에서 이 기능을 쓴다(`api.js`·`account.js`·`books.js`·`sessions.js`·`calendar.js`·`plaza.js`·`rooms.js`·`rooms-chat.js`·`neighbor-server.js`·`friends.js`). 거울 꾸미기·웹 푸시 구독은 서버 API만 있고 화면은 아직 `localStorage`다. 기능별 진행은 `README.md`, 규칙과 이력은 `docs/DECISIONS.md`, 끝난 설계서는 `docs/archive/`에 있다.
+- **끝난 것:** 내 방, 책 검색(카카오 우선·국립중앙도서관 쪽수), 마을(광장 대화 300자·접속 인원 SSE), 공유방(개설·공개 범위·초대 코드 입장·대화·알림·가져오기·머문 시간·참여자 명단), 이웃집 책 추천, 친구 목록·친구 이웃집(결정 #107, 집 8채에 친구, 방문·추천은 누구나(결정 #114)), 게스트 시작·기기 이전 코드, 구글 로그인(서버만). 화면은 서버 연결 모드에서 이 기능을 쓴다(`api.js`·`account.js`·`books.js`·`sessions.js`·`calendar.js`·`plaza.js`·`rooms.js`·`rooms-chat.js`·`neighbor-server.js`·`friends.js`). 거울 꾸미기·웹 푸시 구독은 서버 API만 있고 화면은 아직 `localStorage`다. 기능별 진행은 `README.md`, 규칙과 이력은 `docs/DECISIONS.md`, 끝난 설계서는 `docs/archive/`에 있다.
 - **다음 작업(순서):** ① `PushSender` 메시지를 공유방 개방용으로 일반화하고 개방 배치(`RoomOpenBatch`)와 잇기 ② VAPID 실발송(웹 푸시 라이브러리 추가, 키는 환경변수만). 마을 정원은 두지 않는다(결정 #110). 정하지 않은 것: 가입 제한(초대 코드), 광장 신고·차단·금칙어(결정 #41 ④, 공개 가입 전).
 - 한 번에 한 기능씩 만들고, 기능마다 통합 테스트를 추가한다.
 

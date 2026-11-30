@@ -399,7 +399,6 @@ function fakeServer() {
         const fp = srv.pairOf(user.id, house.id), friend = !!fp && fp.status === 'ACCEPTED';
         const rec = srv.recs[house.id];
         if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null, friend });
-        if (method === 'POST' && m[2] && !friend) return res(403, { error: 'FRIEND_REQUIRED', message: '친구에게만 책을 추천할 수 있어요' });
         if (method === 'POST' && m[2]) {
           if (!Number.isInteger(body.bookId)) return res(400, { error: 'BAD_BOOK_ID', message: '책 번호가 올바르지 않아요' });
           const bk = books.find((x) => x.id === body.bookId);

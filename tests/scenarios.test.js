@@ -2444,50 +2444,42 @@ test('친구 이웃집: 내 방 창문의 친구 창에서 [집 방문]을 누�
   fin(a);
 });
 
-test('친구 이웃집: 친구가 아니게 된 집은 서버가 403으로 막고, 방문 중이면 추천 창을 닫고 마을로 돌아간다', async () => {
+test('친구 이웃집: 그 사이 친구가 아니게 된 집에도 추천은 그대로 되고, 책장에 [친구 요청]이 붙는다 (결정 #114)', async () => {
   const { srv, a } = await frApp((s) => {
     s.seedFriend('alice', 'bob');
     s.seedFriend('alice', 'carol');
   });
   await toVillage(a);
+  srv.pairOf(srv.users.alice.id, srv.users.bob.id).status = 'ENDED'; // 그 사이 상대가 친구를 지웠다
   await visit(a, 0);
   assert.equal(a.ev('VIEW'), 'neighbor');
   a.ev(`openNeighbor('shelf')`);
-  srv.pairOf(srv.users.alice.id, srv.users.bob.id).status = 'ENDED'; // 그 사이 상대가 친구를 지웠다
+  await settle();
+  assert.ok(a.doc.querySelector('#panel [data-act=frAsk]'), '친구 목록을 다시 받아 [친구 요청]을 보인다');
   a.click('#panel [data-act=giftPut][data-key=reading]');
   await settle();
-  await settle();
-  assert.match(text(a, 'toast'), /친구에게만 책을 추천할 수 있어요/);
-  assert.equal(a.ev('VIEW'), 'village');
-  assert.equal(a.ev('panelOpen'), null);
-  assert.equal(a.ev('NEIGHBORS[0].pid'), null, '그 집은 바로 방문할 수 없다');
-  await visit(a, 0);
-  assert.match(text(a, 'toast'), /친구 목록에서 삭제한 이웃이에요/);
-  // 친구가 아니게 된 사람의 집에도 들어가 볼 수는 있다. 추천 대신 친구 요청 (결정 #113)
-  srv.pairOf(srv.users.alice.id, srv.users.carol.id).status = 'ENDED';
-  await visit(a, 1);
-  assert.equal(a.ev('VIEW'), 'neighbor');
-  a.ev(`openNeighbor('shelf')`);
-  await settle();
-  assert.equal(a.doc.querySelector('#panel [data-act=giftPut]'), null, '친구가 아니면 책을 꽂을 수 없다');
-  assert.ok(a.doc.querySelector('#panel [data-act=frAsk]'));
+  assert.equal(calls(srv, 'POST', /\/recommendation$/).length, 1);
+  assert.equal(a.ev('VIEW'), 'neighbor', '쫓겨나지 않는다');
   fin(a);
 });
 
-test('무작위 이웃집: 친구가 아닌 이웃의 집에 들어가 책장을 보고, 추천 대신 그 자리에서 친구 요청을 보낸다 (결정 #113)', async () => {
+test('무작위 이웃집: 친구가 아닌 이웃의 집에도 책을 추천하고, 그 자리에서 친구 요청도 보낸다 (결정 #113·#114)', async () => {
   const { srv, a } = await frApp();
   await toVillage(a);
   await visit(a, 0);
   assert.equal(a.ev('VIEW'), 'neighbor', '친구가 아니어도 들어간다');
   assert.equal(text(a, 'hdrName'), '밥의 집');
   a.ev(`openNeighbor('shelf')`);
-  assert.match(panelText(a), /밥님과 친구가 되면 이 책장에 책을 추천할 수 있어요/);
-  assert.equal(a.doc.querySelector('#panel [data-act=giftPut]'), null);
+  assert.match(panelText(a), /밥님과는 아직 친구가 아니에요/);
   a.click('#panel [data-act=frAsk]');
   await settle();
   await settle();
   assert.deepEqual(calls(srv, 'POST', /^\/friends\/requests$/).at(-1).body, { publicId: srv.users.bob.publicId });
   assert.match(panelText(a), /요청 보냄/, '보낸 뒤에는 요청 보냄');
+  a.click('#panel [data-act=giftPut][data-key=reading]');
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/recommendation$/).at(-1).path, '/neighbors/' + srv.users.bob.publicId + '/recommendation', '친구가 아니어도 추천한다');
+  assert.equal(a.ev(`S.recommendations['${srv.users.bob.publicId}'].book.title`), '데미안');
   fin(a);
 });
 

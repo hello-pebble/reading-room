@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 이웃집 책 추천 (결정 #49·#62): 읽는 중이거나 완독한 내 책 한 권을 이웃집 책장 아래 칸에 꽂아 둔다. 보낸 사람은 닉네임으로 밝힌다.
  * 집마다 확인 전 추천은 한 권(DB 부분 유니크 인덱스로 동시 요청에도 보장), 집 주인만 확인하며, 내 책과 기록은 바꾸지 않는다.
- * 방문은 누구나(친구가 아니면 보기·친구 요청만, 결정 #113), 추천은 친구에게만 된다(결정 #107, 403 FRIEND_REQUIRED). 친구를 지워도 이미 받은 추천(/me/…)은 그대로다.
+ * 방문과 추천은 누구나 된다(결정 #113·#114). 집에는 친구인지(friend)만 알려 준다. 집마다 확인 전 추천은 한 권이다.
  */
 @Service
 public class NeighborService {
@@ -48,7 +48,7 @@ public class NeighborService {
                 friends.isFriend(Math.min(userId, owner), Math.max(userId, owner)));
     }
 
-    /** 친구가 아닌 집 채우기(결정 #113): 마을에 들어올 때마다 새로 섞는다. 집은 8채라 많아야 8명 */
+    /** 친구가 적을 때 남는 집 채우기(결정 #113): 마을에 들어올 때마다 새로 섞는다. 집은 8채라 많아야 8명 */
     public java.util.List<NeighborPerson> random(long userId, int limit) {
         return neighbors.random(userId, Math.max(0, Math.min(8, limit))).map(r -> new NeighborPerson(r.get("public_id", String.class), r.get("nickname", String.class), avatar(r)));
     }
@@ -67,7 +67,7 @@ public class NeighborService {
     @Transactional
     public RecommendationResponse recommend(long userId, String publicId, RecommendRequest body) {
         long bookId = bookId(body.bookId());
-        Record house = house(userId, publicId, true);
+        Record house = find(userId, publicId);
         Record book = neighbors.findOwnedBook(bookId, userId);
         if (book == null) throw new ApiException(HttpStatus.NOT_FOUND, "BOOK_NOT_FOUND", "내 책을 찾을 수 없어요");
         if (!ELIGIBLE.contains(book.get("status", String.class)))
@@ -97,17 +97,6 @@ public class NeighborService {
         Record house = id == null ? null : neighbors.findHouse(id);
         if (house == null) throw new ApiException(HttpStatus.NOT_FOUND, "HOUSE_NOT_FOUND", "이웃집을 찾을 수 없어요");
         if (house.get("id", Long.class) == userId) throw new ApiException(HttpStatus.BAD_REQUEST, "OWN_HOUSE", "내 집에는 추천할 수 없어요");
-        return house;
-    }
-
-    /**
-     * 추천할 집: 친구가 아니면 403. 친구 행을 FOR SHARE로 잡아 이 트랜잭션이 끝날 때까지 친구 삭제가 기다린다. 삭제가 먼저 끝났으면 친구가 아니다.
-     */
-    private Record house(long userId, String publicId, boolean lock) {
-        Record house = find(userId, publicId);
-        long owner = house.get("id", Long.class), lo = Math.min(userId, owner), hi = Math.max(userId, owner);
-        if (!(lock ? friends.lockFriend(lo, hi) : friends.isFriend(lo, hi)))
-            throw new ApiException(HttpStatus.FORBIDDEN, "FRIEND_REQUIRED", "친구에게만 책을 추천할 수 있어요");
         return house;
     }
 

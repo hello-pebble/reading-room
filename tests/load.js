@@ -386,14 +386,20 @@ function fakeServer() {
       }
       // 이웃집 책 추천 (집은 공개 번호로 가리킨다. 한 집에 확인 전 추천은 하나, 꽂은 책은 꽂은 사람에게만 보인다)
       const recBook = (b) => ({ isbn: b.isbn, title: b.title, author: b.author, coverUrl: b.coverUrl });
+      if (method === 'GET' && (m = path.match(/^\/neighbors\/random\?limit=(\d+)$/))) {
+        if (srv.randomDown) return res(500, { error: 'INTERNAL', message: '잠시 뒤 다시 시도해 주세요' });
+        // 닉네임을 정한 다른 사람 중 나와 친구를 뺀다(진짜 서버는 섞지만 테스트는 만든 순서)
+        const out = Object.values(users).filter((u) => u.id !== user.id && !u.needsNickname && !((p) => p && p.status === 'ACCEPTED')(srv.pairOf(user.id, u.id)));
+        return res(200, out.slice(0, Math.min(8, +m[1])).map((u) => ({ publicId: u.publicId, nickname: u.nickname, avatar: {} })));
+      }
       if ((m = path.match(/^\/neighbors\/([^/]+)(\/recommendation)?$/))) {
         const house = Object.values(users).find((u) => u.publicId === m[1].toLowerCase());
         if (!house) return res(404, { error: 'HOUSE_NOT_FOUND', message: '그 집을 찾을 수 없어요' });
         if (house.id === user.id) return res(400, { error: 'OWN_HOUSE', message: '내 집에는 추천할 수 없어요' });
-        const fp = srv.pairOf(user.id, house.id);
-        if (!fp || fp.status !== 'ACCEPTED') return res(403, { error: 'FRIEND_REQUIRED', message: '친구의 집에만 들어갈 수 있어요' });
+        const fp = srv.pairOf(user.id, house.id), friend = !!fp && fp.status === 'ACCEPTED';
         const rec = srv.recs[house.id];
-        if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null });
+        if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null, friend });
+        if (method === 'POST' && m[2] && !friend) return res(403, { error: 'FRIEND_REQUIRED', message: '친구에게만 책을 추천할 수 있어요' });
         if (method === 'POST' && m[2]) {
           if (!Number.isInteger(body.bookId)) return res(400, { error: 'BAD_BOOK_ID', message: '책 번호가 올바르지 않아요' });
           const bk = books.find((x) => x.id === body.bookId);

@@ -1,4 +1,6 @@
-// 이웃집 책 추천 · 서버 연결 모드(?api=)에서는 마을의 집에 친구가 살고, 방문·추천은 서버가 친구에게만 허용한다 (결정 #107, #81 ①② 대체).
+// 이웃집 책 추천 · 서버 연결 모드(?api=)에서는 마을의 집에 친구가 살고, 추천은 서버가 친구에게만 허용한다 (결정 #107).
+// 친구가 8명보다 적으면 남는 집에 무작위 이웃(GET /neighbors/random)이 살고, 마을에 들어올 때마다 새로 섞는다.
+// 친구가 아닌 이웃의 집에도 들어가 보고 [친구 요청]을 보낼 수 있다 (결정 #113).
 // ?api가 없으면 아무것도 하지 않는다(체험판 이웃·추천이 그대로 동작).
 // 집 8채의 주인은 친구가 된 순서(서버 GET /friends 순서)의 앞 8명이다. 친구가 적으면 남는 집은 빈 집이다.
 // 마을에 들어갈 때마다 친구 목록을 새로 받아 집에 적용하고(장면의 이름표와 같은 사람이어야 해서), 마을에 있는 동안에는 바꾸지 않는다.
@@ -20,9 +22,12 @@ async function pickNeighborHouses() {
   if (!API.token || !S.user) return;
   await loadFriends(); // friends.js
   HOUSE.err = FR.err || FR.list === null; // 못 받았으면 0명이 아니라 "불러오지 못함"이다
-  HOUSE.next = HOUSE.err
-    ? null
-    : NEIGHBORS.map((_, i) => (FR.list[i] ? { pid: FR.list[i].publicId, name: FR.list[i].nickname } : null));
+  let others = [];
+  const empty = HOUSE.err ? NEIGHBORS.length : Math.max(0, NEIGHBORS.length - FR.list.length);
+  if (empty) others = await API.get('/neighbors/random?limit=' + empty).catch(() => []); // 못 받으면 빈 집으로
+  const friends = HOUSE.err ? [] : FR.list.slice(0, NEIGHBORS.length).map((p) => ({ pid: p.publicId, name: p.nickname, friend: true }));
+  const rest = others.map((p) => ({ pid: p.publicId, name: p.nickname, friend: false }));
+  HOUSE.next = NEIGHBORS.map((_, i) => friends.concat(rest)[i] || null);
   HOUSE.at = Date.now(); // 못 받아도 마을은 열린다(빈 집으로 보이고, 누르면 친구 창에서 다시 시도한다)
 }
 // 마을 장면을 만들기 직전에 부른다: 명단을 집에 적용한다 (village.js의 enterVillage)
@@ -31,6 +36,7 @@ function applyNeighborHouses() {
   NEIGHBORS.forEach((n, i) => {
     n.pid = list[i] ? list[i].pid : null;
     n.name = list[i] ? list[i].name : NB_EMPTY;
+    n.friend = !!(list[i] && list[i].friend);
     n.gone = false;
   });
 }
@@ -75,7 +81,8 @@ async function serverHouseInfo(pid) {
 // 방문 대상은 집 칸이 아니라 공개 번호로 정한다: 추천 표시도 공개 번호 키로 둔다
 function enterFriendHouse(pid, info) {
   const slot = NEIGHBORS.find((x) => x.pid === pid);
-  NB_GUEST = { id: pid, pid, name: info.nickname, occupied: !!info.occupied, house: slot ? slot.house : null };
+  NB_GUEST = { id: pid, pid, name: info.nickname, occupied: !!info.occupied, house: slot ? slot.house : null, friend: info.friend !== false };
+  if (!NB_GUEST.friend && frRelation(pid) === 'FRIEND') loadFriends(); // 그 사이 친구가 아니게 됐다: [친구 요청] 자리를 맞춘다
   if (info.mine && info.book) S.recommendations[pid] = { from: 'me', book: bookFromRec(info.book), at: Date.now() };
   else delete S.recommendations[pid];
   enterNeighborHouse(pid);

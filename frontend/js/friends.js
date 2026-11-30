@@ -11,6 +11,18 @@ function frReset() {
   FR.err = false;
 }
 const frHasNew = () => API.enabled && FR.received.length > 0;
+// 그 사람과 나의 관계 (친구 창 밖의 [친구 요청] 버튼이 쓴다, 결정 #113)
+const frRelation = (pid) =>
+  (FR.list || []).some((p) => p.publicId === pid) ? 'FRIEND' : FR.sent.some((p) => p.publicId === pid) ? 'SENT' : FR.received.some((p) => p.publicId === pid) ? 'RECEIVED' : 'NONE';
+// 친구 창 밖에서 쓰는 [친구 요청] 자리: 관계에 맞는 버튼이나 문구
+function frAskButton(pid, label) {
+  if (!API.enabled || !pid || (S.user && pid === S.user.publicId)) return '';
+  const r = frRelation(pid);
+  if (r === 'FRIEND') return '<span class="muted">친구</span>';
+  if (r === 'SENT') return '<span class="muted">요청 보냄</span>';
+  if (r === 'RECEIVED') return `<button data-act="frAccept" data-pid="${esc(pid)}">요청 수락</button>`;
+  return `<button data-act="frAsk" data-pid="${esc(pid)}">${label || '친구 요청'}</button>`;
+}
 const frStar = () => (frHasNew() ? ' <span class="vstar" aria-label="새 친구 요청">✦</span>' : '');
 
 // 서버의 친구·받은 요청·보낸 요청을 한 번에 받는다. 실패하면 err(0명으로 보이지 않게 한다)
@@ -32,7 +44,7 @@ function loadFriends() {
     .finally(() => {
       FR.p = null;
       render();
-      if (panelOpen === 'friends') renderPanel();
+      if (panelOpen === 'friends' || panelOpen === 'neighborShelf') renderPanel(); // 이웃집의 [친구 요청]도 관계를 다시 그린다
     });
   return FR.p;
 }

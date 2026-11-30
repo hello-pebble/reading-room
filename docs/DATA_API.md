@@ -244,7 +244,8 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
-| GET | `/neighbors/{publicId}` | 이웃집 방문. **친구가 아니면 403 `FRIEND_REQUIRED`**(결정 #107, 없는 번호 404·내 집 400 검사 뒤). 응답 `{publicId, nickname, occupied, mine, book}`. `occupied`는 아래 칸에 확인 전 추천이 있는지, `book`은 그 추천을 **내가** 꽂았을 때(`mine`)만 내려가고 남이 꽂은 책은 알려 주지 않는다. 없는 번호는 404(`HOUSE_NOT_FOUND`), 내 집은 400(`OWN_HOUSE`) |
+| GET | `/neighbors/random?limit=` | 친구가 아닌 집에 채울 무작위 이웃(결정 #113). 닉네임을 정한 다른 사람 중 나와 친구를 뺀 `limit`명(많아야 8)을 부를 때마다 새로 섞어 `[{publicId, nickname, avatar}]`. 내부 id는 없다 |
+| GET | `/neighbors/{publicId}` | 이웃집 방문. **누구의 집이든 들어간다**(결정 #113, #107의 친구만 방문을 넓힘. 없는 번호 404·내 집 400). 응답 `{publicId, nickname, occupied, mine, book, friend}`. `friend`는 집 주인과 친구인지(아니면 화면은 추천 대신 친구 요청). `occupied`는 아래 칸에 확인 전 추천이 있는지, `book`은 그 추천을 **내가** 꽂았을 때(`mine`)만 내려가고 남이 꽂은 책은 알려 주지 않는다. 없는 번호는 404(`HOUSE_NOT_FOUND`), 내 집은 400(`OWN_HOUSE`) |
 | POST | `/neighbors/{publicId}/recommendation` | 내 책 한 권을 그 집에 꽂는다. **친구가 아니면 403 `FRIEND_REQUIRED`**(결정 #107). 친구 행을 `FOR SHARE`로 잡은 채 넣어 친구 삭제와 순서가 정해진다(삭제가 먼저 끝났으면 403, 추천이 먼저면 남는다). body `{bookId}`(정수, 아니면 400 `BAD_BOOK_ID`). 201과 `{id, fromNickname(나), book:{isbn,title,author,coverUrl}, createdAt}`. 내 책이 아니거나 없으면 404(`BOOK_NOT_FOUND`), **읽는 중(`READING`)·완독(`DONE`)이 아니면 400(`BOOK_NOT_ELIGIBLE`)** — 꽂는 순간의 상태로 다시 검사한다. 그 집에 확인 전 추천이 있으면 409(`HOUSE_OCCUPIED`, 덮어쓰지 않는다). 동시에 여러 명이 꽂아도 한 명만 201이다. 내 책과 기록은 바꾸지 않는다 |
 | GET | `/me/recommendation` | 내 집에 도착한 확인 전 추천(친구를 지워도 남는다, #107) `{id, fromNickname, book, createdAt}`. 없으면 204. **보낸 사람은 닉네임(`fromNickname`, 보여 줄 때의 현재 닉네임)으로 밝힌다.** 공개 번호·내부 id는 내려주지 않는다 |
 | POST | `/me/recommendation/confirm` | 집 주인이 [확인했어요]. 204. 확인할 추천이 없으면 404(`NO_RECOMMENDATION`). 경로가 내 집이라 집 주인 본인만 확인할 수 있다. 확인만으로 내 책장에 책을 더하지 않고, 칸이 비어 다시 추천받을 수 있다 |

@@ -82,6 +82,12 @@ function neighborShelfPanel() {
   const n = neighborNow();
   if (!n) return head('이웃집');
   const gift = S.recommendations[n.id];
+  if (API.enabled && NB_GUEST && NB_GUEST.friend === false)
+    // 친구가 아닌 이웃(무작위로 채운 집): 보기·친구 요청만, 추천은 친구가 된 뒤에 (결정 #113)
+    return (
+      head(esc(n.name) + '의 책장') +
+      `<p>${esc(n.name)}님과 친구가 되면 이 책장에 책을 추천할 수 있어요.</p><div class="row">${frAskButton(NB_GUEST.pid, '친구 요청 보내기')}</div>`
+    );
   if (API.enabled && n.occupied && !gift)
     return head(esc(n.name) + '의 책장') + '<p>이미 책이 꽂혀 있어요. 집 주인이 확인하면 다시 추천할 수 있어요.</p>';
   if (gift)

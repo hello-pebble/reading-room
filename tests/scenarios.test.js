@@ -1863,6 +1863,38 @@ test('서버 방의 책·가져옴·개설 횟수는 서버 값: 방 이름을 �
   fin(a);
 });
 
+test('광장 [친구 찾기]: 닉네임으로 찾아 바로 요청하고, 6자리 영문·숫자는 친구 번호로 찾는다 (결정 #115)', async () => {
+  const { srv, a } = await plazaApp((s) => {
+    s.seed('bobby', '밥밥');
+    s.seed('carol', '다람');
+  });
+  await enterPlaza(a);
+  const find = a.doc.getElementById('pzFind');
+  assert.equal(find.hidden, false, '서버 연결 모드의 광장에 [친구 찾기]가 있다');
+  find.click();
+  await settle();
+  assert.equal(a.ev('panelOpen'), 'friends');
+  assert.equal(a.doc.activeElement && a.doc.activeElement.id, 'frPid', '찾는 칸에 커서');
+  a.doc.getElementById('frPid').value = '밥';
+  a.click('#panel [data-act=frFind]');
+  await settle();
+  assert.match(calls(srv, 'GET', /^\/friends\/search/).at(-1).path, /nickname=/);
+  const rows = [...a.doc.querySelectorAll('#frResults .frrow')].map((r) => r.textContent);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /^밥/, '정확히 같은 이름이 먼저');
+  a.click('#frResults [data-act=frAsk]');
+  await settle();
+  await settle();
+  assert.deepEqual(calls(srv, 'POST', /^\/friends\/requests$/).at(-1).body, { publicId: srv.users.bob.publicId });
+  // 6자리 영문·숫자는 친구 번호로 찾는다(닉네임은 5자까지라 겹치지 않는다)
+  a.doc.getElementById('frPid').value = srv.users.carol.friendCode;
+  a.click('#panel [data-act=frFind]');
+  await settle();
+  assert.match(calls(srv, 'GET', /^\/friends\/lookup/).at(-1).path, /code=/);
+  assert.match(a.doc.getElementById('frFound').textContent, /다람/);
+  fin(a);
+});
+
 test('광장 이름·모닥불 명단에서 친구 요청: 광장 글의 이름을 누르면 그 사람 카드가 열리고, 모닥불 참여자 명단에는 사람마다 [친구 요청]이 있다 (결정 #113)', async () => {
   const { srv, a } = await chatApp((s) => {
     const r = chatRoom(s);

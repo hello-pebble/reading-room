@@ -56,6 +56,16 @@ public class FriendService {
         return person(other, relation(pair, userId));
     }
 
+    /** 닉네임으로 찾기(결정 #115). 관계는 공개 번호로 이어져 있어 닉네임을 바꿔도 같은 사람이다 */
+    public List<PersonResponse> search(long userId, String nickname) {
+        String q = nickname == null ? "" : nickname.trim();
+        if (q.isEmpty() || q.length() > 20) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_NICKNAME", "찾을 닉네임을 1~20자로 적어 주세요");
+        return friends.searchByNickname(userId, q, 10).map(u -> {
+            long o = u.get("id", Long.class);
+            return person(u, relation(friends.findPair(Math.min(userId, o), Math.max(userId, o)), userId));
+        });
+    }
+
     /** 이미 보낸 대기 요청이면 created=false(같은 답, 새 행 없음) */
     public record Sent(PersonResponse person, boolean created) {}
 

@@ -354,6 +354,13 @@ function fakeServer() {
           return res(200, { friends: mine.filter((p) => p.status === 'ACCEPTED').sort((x, y) => x.acceptedAt - y.acceptedAt).map((p) => ({ ...person(otherOf(p)), since: iso(p.acceptedAt) })),
             received: pend(false), sent: pend(true) });
         }
+        if (method === 'GET' && path.startsWith('/friends/search?')) {
+          const q = decodeURIComponent(path.split('nickname=')[1] || '').trim();
+          if (!q) return res(400, { error: 'BAD_NICKNAME', message: '찾을 닉네임을 1~20자로 적어 주세요' });
+          const hit = Object.values(users).filter((u) => u.id !== user.id && !u.needsNickname && u.nickname.toLowerCase().includes(q.toLowerCase()))
+            .sort((x, y) => (y.nickname.toLowerCase() === q.toLowerCase()) - (x.nickname.toLowerCase() === q.toLowerCase()) || x.nickname.length - y.nickname.length);
+          return res(200, hit.slice(0, 10).map((o) => ({ ...person(o), relation: rel(srv.pairOf(user.id, o.id)) })));
+        }
         const pid = path === '/friends/requests' ? body.publicId : path === '/friends/lookup' || path.startsWith('/friends/lookup?') ? decodeURIComponent((path.split('publicId=')[1] || '')) : path.split('/')[path.startsWith('/friends/requests/') ? 3 : 2];
         const code = path.startsWith('/friends/lookup?code=') ? decodeURIComponent(path.split('code=')[1]).trim().toUpperCase() : null;
         const o = code ? Object.values(users).find((u) => u.friendCode === code) : byPid(pid);

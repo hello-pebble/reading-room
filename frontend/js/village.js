@@ -393,6 +393,7 @@ function bindVillageEvents() {
     if (e.target.closest('#pzSend')) plazaSend();
     const who = e.target.closest('[data-act=frWho]');
     if (who) frOpenPerson(who.dataset.pid);
+    if (e.target.closest('#pzFind')) frOpenSearch();
   });
 
   pzBox.addEventListener('keydown', (e) => {

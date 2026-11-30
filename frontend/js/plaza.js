@@ -66,6 +66,7 @@ function plazaStart() {
   plazaFetch();
   PZ.timer = setInterval(plazaFetch, PLAZA_POLL);
   presenceConnect();
+  document.getElementById('pzFind').hidden = false; // 닉네임으로 친구 찾기 (결정 #115)
 }
 function plazaStop() {
   clearInterval(PZ.timer);

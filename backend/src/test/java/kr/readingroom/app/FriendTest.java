@@ -82,6 +82,33 @@ class FriendTest extends ApiTestBase {
     }
 
     @Test
+    void searchByNicknameFindsPeopleEvenAfterTheyRenameAndKeepsTheSameFriend() throws Exception {
+        long a = newUser("alice"), b = newUser("bobby");
+        newUser("bob");
+        newUser("carol");
+        // 정확히 같은 이름이 먼저, 그다음 이름에 들어 있는 사람. 나는 빠진다
+        var r = body(mvc.perform(GET(a, "/friends/search?nickname=bob")).andExpect(status().isOk()).andReturn());
+        assertThat(r).hasSize(2);
+        assertThat(r.get(0).get("nickname").asText()).isEqualTo("bob");
+        assertThat(r.get(1).get("nickname").asText()).isEqualTo("bobby");
+        assertThat(r.get(0).get("relation").asText()).isEqualTo("NONE");
+        assertThat(r.get(0).has("id")).isFalse();
+        // %·_는 글자 그대로 찾는다(닉네임에는 없는 글자라 아무도 안 나온다. 모두가 나오면 안 된다)
+        assertThat(body(mvc.perform(as(a, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/friends/search").param("nickname", "%"))).andReturn())).isEmpty();
+        assertThat(body(mvc.perform(as(a, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/friends/search").param("nickname", "_"))).andReturn())).isEmpty();
+        assertThat(body(mvc.perform(GET(a, "/friends/search?nickname=alice")).andReturn())).isEmpty();   // 나는 안 나온다
+        mvc.perform(as(a, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/friends/search").param("nickname", " "))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_NICKNAME"));
+        // 친구가 된 뒤 닉네임을 바꿔도 같은 친구다(공개 번호로 이어져 있다)
+        befriend(a, b);
+        mvc.perform(PUT(b, "/me/nickname", java.util.Map.of("nickname", "새이름"))).andExpect(status().isOk());
+        r = body(mvc.perform(as(a, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/friends/search").param("nickname", "새이름"))).andReturn());
+        assertThat(r.get(0).get("relation").asText()).isEqualTo("FRIEND");
+        assertThat(r.get(0).get("publicId").asText()).isEqualTo(publicId(b));
+        assertThat(body(mvc.perform(GET(a, "/friends")).andReturn()).get("friends").get(0).get("nickname").asText()).isEqualTo("새이름");
+        assertThat(body(mvc.perform(GET(a, "/friends/search?nickname=bobby")).andReturn())).isEmpty();   // 옛 이름으로는 안 나온다
+    }
+
+    @Test
     void duplicateAndCrossingRequestsDoNotMakeSecondRowOrAutoAccept() throws Exception {
         long a = newUser("alice"), b = newUser("bobby");
         ask(a, b, 201);

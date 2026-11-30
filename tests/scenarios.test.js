@@ -1843,6 +1843,23 @@ test('서버 모닥불 상태는 서버 값: 화면 시계로 열림·종료를 
   fin(a);
 });
 
+test('서버 방의 책·가져옴·개설 횟수는 서버 값: 방 이름을 직접 지어도 책은 서버의 bookTitle, 가져옴 표시는 서버의 imported, "오늘 개설 N/3"은 /rooms/quota', async () => {
+  const { srv, a } = await chatApp((s) => chatRoom(s, { title: '금요일 독서회', bookTitle: '데미안' }));
+  const n = newsOf(a)[0];
+  assert.equal(n.book, '데미안', '방 이름에서 짐작하지 않는다');
+  assert.equal(n.done, false);
+  srv.users.alice.imports = [{ roomId: n.sid, bookId: 0, view: {}, msgs: [] }];
+  a.ev('loadRooms()');
+  await settle();
+  assert.equal(newsOf(a)[0].done, true, '가져옴은 서버가 기억한다(다른 기기에서도)');
+  await toVillage(a);
+  a.ev(`openV('fire:new')`);
+  await settle();
+  assert.equal(calls(srv, 'GET', /^\/rooms\/quota$/).length, 1);
+  assert.match(text(a, 'panel'), /오늘 개설 0\/3 · 동시에 2개까지/);
+  fin(a);
+});
+
 test('서버 공유방 대화: 열려 있는 동안 새 글만 받아 보고, 창을 닫으면 확인을 멈춘다', async () => {
   const { srv, a } = await chatApp((s) => chatRoom(s));
   await openChat(a, newsOf(a)[0]);

@@ -6,6 +6,7 @@ import kr.readingroom.app.room.dto.AlarmResponse;
 import kr.readingroom.app.room.dto.CloseRoomResponse;
 import kr.readingroom.app.room.dto.CreateRoomRequest;
 import kr.readingroom.app.room.dto.InvitePreviewResponse;
+import kr.readingroom.app.room.dto.RoomQuotaResponse;
 import kr.readingroom.app.room.dto.JoinRoomRequest;
 import kr.readingroom.app.village.dto.RoomResponse;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,11 @@ public class RoomController {
     @ResponseStatus(HttpStatus.CREATED)
     public RoomResponse create(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestBody CreateRoomRequest body) {
         return rooms.create(uid, body);
+    }
+
+    @GetMapping("/quota")
+    public RoomQuotaResponse quota(@RequestAttribute(UserIdFilter.ATTR) long uid) {
+        return rooms.quota(uid);
     }
 
     /** 로그인 헤더 없이 열린다 (UserIdFilter 예외) */

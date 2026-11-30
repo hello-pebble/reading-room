@@ -4,7 +4,6 @@
 // 대화·읽음(5‑2), 알림·가져오기(5‑3), 모닥불 머문 시간(5‑4)은 아직 체험판 방식이라 서버 연결 모드에서는 버튼을 숨기거나 안내만 한다.
 
 // 서버의 방 한 줄 → 화면의 방(S.news의 한 항목). 체험판의 가짜 참여자·대화를 채우지 않는다(srv: true, rcNorm이 건드리지 않는다)
-const importKey = (id) => (S.user ? S.user.publicId : '') + ':' + id;
 function roomFromServer(r) {
   const opens = Date.parse(r.openAt),
     closes = Date.parse(r.closedAt || r.closeAt);
@@ -29,7 +28,7 @@ function roomFromServer(r) {
     opensAt: opens,
     closesAt: closes,
     alarm: !!r.alarm,
-    done: !!(S.imported || {})[importKey(r.id)], // 가져온 방은 이 브라우저가 기억한다(서버 방 목록에는 표시가 없다)
+    done: !!r.imported, // 내 서재로 가져왔는지는 서버가 기억한다(다른 기기에서도 같다)
     messages: [],
     members: [],
     owner: r.mine ? '나' : r.ownerNickname,
@@ -40,7 +39,7 @@ function roomFromServer(r) {
     period: timeRange(opens, closes),
   };
   if (r.deleteAt) room.deleteAt = Date.parse(r.deleteAt);
-  room.book = shortTitle(room);
+  room.book = r.bookTitle || shortTitle(room); // 같은 책 방은 서버가 준 책 제목. 각자 읽기 방은 이름에서
   return room;
 }
 
@@ -169,7 +168,6 @@ function serverRoomAct(n, name, ok) {
     alarm: () => (n.alarm ? API.del('/rooms/' + n.sid + '/alarm') : API.put('/rooms/' + n.sid + '/alarm')),
     import: async () => {
       const res = await API.post('/rooms/' + n.sid + '/import');
-      (S.imported = S.imported || {})[importKey(n.sid)] = true;
       await loadBooks(); // 새로 담긴 나중에 읽을 책·바뀐 책 상태를 가져온다
       return res;
     },

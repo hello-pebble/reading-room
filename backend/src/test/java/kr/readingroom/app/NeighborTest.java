@@ -63,6 +63,28 @@ class NeighborTest extends ApiTestBase {
     }
 
     @Test
+    void houseShowsTheOwnersFinishedBooksNewestFirst() throws Exception {
+        long a = newUser("alice"), s = stranger("sam");
+        book(s, "읽는 중", "READING");
+        book(s, "포기", "DROPPED");
+        book(s, "나중에", "LATER");
+        long old = book(s, "데미안", "DONE"), recent = book(s, "모순", "DONE");
+        dsl.execute("update book set finished_at = '2026-11-01T00:00:00Z', author = '헤세', cover_url = 'https://img/d.jpg' where id = ?", old);
+        dsl.execute("update book set finished_at = '2026-11-10T00:00:00Z', one_line_review = '좋았다', rating = 5 where id = ?", recent);
+        var house = body(mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andExpect(status().isOk()).andReturn());
+        var books = house.get("books");
+        assertThat(books).hasSize(2);   // 읽은(완독한) 책만
+        assertThat(books.get(0).get("title").asText()).isEqualTo("모순");   // 최근에 다 읽은 책부터
+        assertThat(books.get(1).get("author").asText()).isEqualTo("헤세");
+        assertThat(books.get(1).get("coverUrl").asText()).isEqualTo("https://img/d.jpg");
+        assertThat(books.get(0).has("id")).isFalse();                       // 책 번호는 내보내지 않는다
+        assertThat(books.get(0).has("oneLineReview")).isFalse();            // 한줄평·별점은 아직 보이지 않는다
+        // 많이 읽었어도 최근 28권까지
+        for (int i = 0; i < 30; i++) book(s, "책" + i, "DONE");
+        assertThat(body(mvc.perform(GET(a, "/neighbors/" + pid("sam"))).andReturn()).get("books")).hasSize(28);
+    }
+
+    @Test
     void randomNeighborsAreOtherPeopleWhoAreNotMeOrMyFriends() throws Exception {
         long a = newUser("alice"), b = newUser("bobby");   // 둘은 친구
         stranger("sam");

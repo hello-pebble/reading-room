@@ -11,6 +11,7 @@ import kr.readingroom.app.common.RequestJson;
 import kr.readingroom.app.friend.FriendRepository;
 import kr.readingroom.app.neighbor.dto.HouseResponse;
 import kr.readingroom.app.neighbor.dto.NeighborPerson;
+import kr.readingroom.app.neighbor.dto.ShelfBook;
 import kr.readingroom.app.neighbor.dto.RecommendRequest;
 import kr.readingroom.app.neighbor.dto.RecommendationResponse;
 import kr.readingroom.app.neighbor.dto.RecommendedBook;
@@ -28,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class NeighborService {
     /** 추천할 수 있는 책 상태: 지금 읽는 책, 완독한 책. 포기·나중에 읽을 책은 제외한다 */
     private static final Set<String> ELIGIBLE = Set.of("READING", "DONE");
+    /** 이웃집 책장에 보이는 읽은 책 수: 내 책장의 최근 28권과 같다(결정 #36) */
+    static final int SHELF = 28;
     private final NeighborRepository neighbors;
     private final FriendRepository friends;
     private final Clock clock;
@@ -44,8 +47,10 @@ public class NeighborService {
         long owner = house.get("id", Long.class);
         Record open = neighbors.findOpen(owner);
         boolean mine = open != null && open.get("from_user", Long.class) == userId;
+        java.util.List<ShelfBook> shelf = neighbors.finishedBooks(owner, SHELF).map(b -> new ShelfBook(b.get("title", String.class), b.get("author", String.class),
+                b.get("cover_url", String.class), b.get("isbn", String.class), Db.instant(b, "finished_at")));
         return new HouseResponse(house.get("public_id", String.class), house.get("nickname", String.class), open != null, mine, mine ? book(open) : null,
-                friends.isFriend(Math.min(userId, owner), Math.max(userId, owner)));
+                friends.isFriend(Math.min(userId, owner), Math.max(userId, owner)), shelf);
     }
 
     /** 친구가 적을 때 남는 집 채우기(결정 #113): 마을에 들어올 때마다 새로 섞는다. 집은 8채라 많아야 8명 */

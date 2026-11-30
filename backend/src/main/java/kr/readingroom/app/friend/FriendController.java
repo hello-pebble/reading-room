@@ -1,5 +1,6 @@
 package kr.readingroom.app.friend;
 
+import java.util.List;
 import kr.readingroom.app.common.UserIdFilter;
 import kr.readingroom.app.friend.dto.FriendRequestBody;
 import kr.readingroom.app.friend.dto.FriendResponse;
@@ -21,6 +22,12 @@ public class FriendController {
     @GetMapping("/friends")
     public FriendsResponse list(@RequestAttribute(UserIdFilter.ATTR) long uid) {
         return friends.list(uid);
+    }
+
+    /** 닉네임으로 찾기 (결정 #115). 많아야 10명 */
+    @GetMapping("/friends/search")
+    public List<PersonResponse> search(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestParam(required = false) String nickname) {
+        return friends.search(uid, nickname);
     }
 
     @GetMapping("/friends/lookup")

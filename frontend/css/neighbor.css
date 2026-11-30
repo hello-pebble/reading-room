@@ -121,3 +121,17 @@
   margin-top: 12px;
   align-items: center;
 }
+
+/* 이웃집 책장 구경: 집 주인이 다 읽은 책 (결정 #115) */
+.nbread {
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.nbrow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}

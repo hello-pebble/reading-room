@@ -29,6 +29,12 @@ public class NeighborRepository {
                 + "order by random() limit ?", userId, userId, userId, limit);
     }
 
+    /** 집 주인의 읽은 책: 완독한 책을 최근에 다 읽은 것부터 (이웃집 책장 구경, 결정 #115) */
+    public org.jooq.Result<Record> finishedBooks(long ownerId, int limit) {
+        return dsl.fetch("select title, author, cover_url, isbn, finished_at from book where user_id = ? and status = 'DONE' "
+                + "order by finished_at desc nulls last, id desc limit ?", ownerId, limit);
+    }
+
     /** 내 책(소유 확인)의 추천에 복사할 정보와 상태 */
     public Record findOwnedBook(long bookId, long userId) {
         return dsl.fetchOne("select isbn, title, author, cover_url, status from book where id = ? and user_id = ?", bookId, userId);

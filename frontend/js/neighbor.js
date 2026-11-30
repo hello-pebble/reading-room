@@ -88,13 +88,26 @@ function neighborShelfPanel() {
       : '';
   return neighborShelfBody(n) + fr;
 }
+// 집 주인이 다 읽은 책 구경 (서버 연결 모드, 결정 #115). 추천 칸 위에 둔다
+function nbOwnerBooks(n) {
+  const list = API.enabled && NB_GUEST && NB_GUEST.books;
+  if (!list) return '';
+  if (!list.length) return `<p class="muted">${esc(n.name)}님은 아직 다 읽은 책이 없어요.</p>`;
+  return (
+    `<label>${esc(n.name)}님이 읽은 책 ${list.length}권</label><div class="nbread">` +
+    list
+      .map((b) => `<div class="nbrow">${bthumb(bookFromRec(b))}<div class="grow"><b>『${esc(b.title)}』</b><div class="muted">${esc(b.author || '')}</div></div></div>`)
+      .join('') +
+    '</div>'
+  );
+}
 function neighborShelfBody(n) {
   const gift = S.recommendations[n.id];
   if (API.enabled && n.occupied && !gift)
-    return head(esc(n.name) + '의 책장') + '<p>이미 책이 꽂혀 있어요. 집 주인이 확인하면 다시 추천할 수 있어요.</p>';
+    return head(esc(n.name) + '의 책장') + nbOwnerBooks(n) + '<p>이미 책이 꽂혀 있어요. 집 주인이 확인하면 다시 추천할 수 있어요.</p>';
   if (gift)
     return (
-      head(esc(n.name) + '의 책장') +
+      head(esc(n.name) + '의 책장') + nbOwnerBooks(n) +
       giftCard(gift) +
       `<p class="muted">책장 아래 칸에 꽂아 두었어요. 집 주인이 확인하면 다시 한 권을 추천할 수 있어요.</p>` +
       (API.enabled
@@ -105,7 +118,7 @@ function neighborShelfBody(n) {
     );
   const books = recommendedBooks();
   return (
-    head(esc(n.name) + '의 책장') +
+    head(esc(n.name) + '의 책장') + nbOwnerBooks(n) +
     `<p>추천하고 싶은 책을 아래 칸에 꽂아 두세요. 집 주인에게 내 닉네임이 함께 보여요.</p><p class="muted">읽는 중이거나 다 읽은 책만 추천할 수 있어요. 한 집에 확인 전까지 한 권만 둘 수 있어요.</p>` +
     (books.length
       ? books

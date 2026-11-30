@@ -354,6 +354,13 @@ function fakeServer() {
           return res(200, { friends: mine.filter((p) => p.status === 'ACCEPTED').sort((x, y) => x.acceptedAt - y.acceptedAt).map((p) => ({ ...person(otherOf(p)), since: iso(p.acceptedAt) })),
             received: pend(false), sent: pend(true) });
         }
+        if (method === 'GET' && path.startsWith('/friends/search?')) {
+          const q = decodeURIComponent(path.split('nickname=')[1] || '').trim();
+          if (!q) return res(400, { error: 'BAD_NICKNAME', message: '찾을 닉네임을 1~20자로 적어 주세요' });
+          const hit = Object.values(users).filter((u) => u.id !== user.id && !u.needsNickname && u.nickname.toLowerCase().includes(q.toLowerCase()))
+            .sort((x, y) => (y.nickname.toLowerCase() === q.toLowerCase()) - (x.nickname.toLowerCase() === q.toLowerCase()) || x.nickname.length - y.nickname.length);
+          return res(200, hit.slice(0, 10).map((o) => ({ ...person(o), relation: rel(srv.pairOf(user.id, o.id)) })));
+        }
         const pid = path === '/friends/requests' ? body.publicId : path === '/friends/lookup' || path.startsWith('/friends/lookup?') ? decodeURIComponent((path.split('publicId=')[1] || '')) : path.split('/')[path.startsWith('/friends/requests/') ? 3 : 2];
         const code = path.startsWith('/friends/lookup?code=') ? decodeURIComponent(path.split('code=')[1]).trim().toUpperCase() : null;
         const o = code ? Object.values(users).find((u) => u.friendCode === code) : byPid(pid);
@@ -365,7 +372,7 @@ function fakeServer() {
           if (rel(p) === 'SENT') return res(200, { ...person(o), relation: 'SENT' });
           if (rel(p) === 'FRIEND') return res(409, { error: 'ALREADY_FRIENDS', message: '이미 친구예요' });
           if (rel(p) === 'RECEIVED') return res(409, { error: 'REQUEST_RECEIVED', message: '상대가 먼저 친구 요청을 보냈어요. 받은 요청에서 수락해 주세요' });
-          if (p && t - p.endedAt < 86400000) return res(429, { error: 'FRIEND_COOLDOWN', message: '이 사람에게는 하루 뒤에 다시 요청할 수 있어요' });
+          if (p && t - p.endedAt < 86400000) return res(429, { error: 'FRIEND_COOLDOWN', message: '지금은 친구 요청을 보낼 수 없어요. 내일 다시 시도해 주세요' });
           if (p) Object.assign(p, { requester: user.id, status: 'PENDING', at: t, acceptedAt: null, endedAt: null });
           else srv.pairs.push({ lo: Math.min(user.id, o.id), hi: Math.max(user.id, o.id), requester: user.id, status: 'PENDING', at: t });
           return res(201, { ...person(o), relation: 'SENT' });
@@ -398,7 +405,9 @@ function fakeServer() {
         if (house.id === user.id) return res(400, { error: 'OWN_HOUSE', message: '내 집에는 추천할 수 없어요' });
         const fp = srv.pairOf(user.id, house.id), friend = !!fp && fp.status === 'ACCEPTED';
         const rec = srv.recs[house.id];
-        if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null, friend });
+        const shelf = (house.books || []).filter((x) => x.status === 'DONE').sort((x, y) => (y.finishedAt || '').localeCompare(x.finishedAt || '')).slice(0, 28)
+          .map((x) => ({ title: x.title, author: x.author, coverUrl: x.coverUrl, isbn: x.isbn, finishedAt: x.finishedAt }));
+        if (method === 'GET' && !m[2]) return res(200, { publicId: house.publicId, nickname: house.nickname, occupied: !!rec, mine: !!rec && rec.fromUid === user.id, book: rec && rec.fromUid === user.id ? recBook(rec.book) : null, friend, books: shelf });
         if (method === 'POST' && m[2]) {
           if (!Number.isInteger(body.bookId)) return res(400, { error: 'BAD_BOOK_ID', message: '책 번호가 올바르지 않아요' });
           const bk = books.find((x) => x.id === body.bookId);
@@ -597,7 +606,9 @@ function fakeServer() {
         const bk = books.find((x) => x.status === 'READING');
         if (!bk) return res(400, { error: 'NO_READING_BOOK', message: '소파에 책을 먼저 올려 주세요' });
         if (!(body.minutes >= 1 && body.minutes <= 600)) return res(400, { error: 'BAD_MINUTES', message: '1~600분 사이로 입력해 주세요' });
-        const start = srv.now() - (body.daysAgo || 0) * 86400000;
+        // 진짜 서버처럼 고른 한국 날짜의 정오에 둔다(지금 시각에 두면 밤에는 끝이 다음 날로 넘어간다)
+        const kd = new Date(srv.now() - (body.daysAgo || 0) * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+        const start = Date.parse(kd + 'T12:00:00+09:00');
         const s = { id: ++seq, bookId: bk.id, status: 'DONE', source: 'MANUAL', startedAt: start, endedAt: start + body.minutes * 60000, endedBy: 'MANUAL' };
         ss.push(s);
         return res(201, sv(s));

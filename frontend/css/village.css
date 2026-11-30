@@ -101,6 +101,16 @@
 .stage-wrap.pz #online {
   display: none;
 }
+/* 광장의 [친구 찾기]: 제목 줄 오른쪽 끝 (결정 #115) */
+#pzFind {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  padding: 3px 10px;
+  min-height: 0;
+  font-size: 12px;
+  z-index: 1;
+}
 #pzHead {
   border: 0;
   background: none;

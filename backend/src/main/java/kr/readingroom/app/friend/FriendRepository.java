@@ -27,6 +27,14 @@ public class FriendRepository {
         return dsl.fetchOne("select u.id, " + PERSON + "from app_user u where u.public_id = ?::uuid and u.status = 'ACTIVE'", publicId.toString());
     }
 
+    /** 닉네임으로 찾는다(결정 #115): 지금 닉네임에 q가 들어간 사람, 정확히 같은 이름이 먼저. %·_는 글자 그대로.
+     *  ponytail: ilike '%q%'는 사용자 전체를 훑는다. 사용자가 수만 명이 되면 pg_trgm 인덱스를 단다 */
+    public Result<Record> searchByNickname(long userId, String q, int limit) {
+        String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return dsl.fetch("select u.id, " + PERSON + "from app_user u where u.status = 'ACTIVE' and u.nickname_chosen_at is not null and u.id <> ? "
+                + "and u.nickname ilike ? escape '\\' order by (lower(u.nickname) = lower(?)) desc, length(u.nickname), u.id limit ?", userId, like, q, limit);
+    }
+
     /** 6자리 친구 번호로 찾는다 (결정 #113) */
     public Record findUserByCode(String code) {
         return dsl.fetchOne("select u.id, " + PERSON + "from app_user u where u.friend_code = ? and u.status = 'ACTIVE'", code);

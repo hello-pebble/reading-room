@@ -599,7 +599,9 @@ function fakeServer() {
         const bk = books.find((x) => x.status === 'READING');
         if (!bk) return res(400, { error: 'NO_READING_BOOK', message: '소파에 책을 먼저 올려 주세요' });
         if (!(body.minutes >= 1 && body.minutes <= 600)) return res(400, { error: 'BAD_MINUTES', message: '1~600분 사이로 입력해 주세요' });
-        const start = srv.now() - (body.daysAgo || 0) * 86400000;
+        // 진짜 서버처럼 고른 한국 날짜의 정오에 둔다(지금 시각에 두면 밤에는 끝이 다음 날로 넘어간다)
+        const kd = new Date(srv.now() - (body.daysAgo || 0) * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+        const start = Date.parse(kd + 'T12:00:00+09:00');
         const s = { id: ++seq, bookId: bk.id, status: 'DONE', source: 'MANUAL', startedAt: start, endedAt: start + body.minutes * 60000, endedBy: 'MANUAL' };
         ss.push(s);
         return res(201, sv(s));

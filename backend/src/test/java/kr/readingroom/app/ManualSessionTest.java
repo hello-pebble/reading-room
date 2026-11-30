@@ -26,8 +26,8 @@ class ManualSessionTest extends ApiTestBase {
                 .andExpect(jsonPath("$.endedAt").value("2026-11-17T03:45:00Z"));
         mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 30, "daysAgo", 1)))
                 .andExpect(jsonPath("$.startedAt").value("2026-11-16T03:00:00Z"));
-        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "date", "2026-11-10")))
-                .andExpect(jsonPath("$.startedAt").value("2026-11-10T03:00:00Z"));
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "date", "2026-11-16")))   // 어제를 날짜로
+                .andExpect(jsonPath("$.startedAt").value("2026-11-16T03:00:00Z"));
         // 한국 날짜 기준: UTC로는 아직 전날이어도 한국은 오늘이다
         clock.set("2026-11-17T16:30:00Z");   // 한국 11/18 01:30
         mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 5, "date", "2026-11-18"))).andExpect(status().isCreated());
@@ -47,6 +47,11 @@ class ManualSessionTest extends ApiTestBase {
         mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "date", "2026-11-18"))).andExpect(status().isBadRequest());
         mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "daysAgo", -1))).andExpect(status().isBadRequest());
         mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "date", "내일"))).andExpect(status().isBadRequest());
+        // 직접 기록은 오늘·어제만 (SPEC 밖에서 읽음, LP-06). 그 전 날짜로 독서한 날·연속일을 만들 수 없다
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "date", "2026-11-15")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("TOO_OLD"));
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "daysAgo", 2))).andExpect(status().isBadRequest());
+        mvc.perform(POST(u, "/sessions/manual", Map.of("minutes", 10, "daysAgo", Long.MAX_VALUE))).andExpect(status().isBadRequest());
         assertThat(dsl.fetchCount(dsl.selectFrom("reading_session"))).isZero();
     }
 

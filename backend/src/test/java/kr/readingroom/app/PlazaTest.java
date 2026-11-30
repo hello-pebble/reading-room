@@ -36,6 +36,12 @@ class PlazaTest extends ApiTestBase {
     }
 
     @Test
+    void blankLineIsRejected() throws Exception {
+        mvc.perform(POST(newUser("alice"), "/plaza/messages", Map.of("content", "   "))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_CONTENT"));
+    }
+
+    @Test
     void sameTextInARowIsBlockedForThirtySeconds() throws Exception {
         long a = newUser("alice"), b = newUser("bob");
         mvc.perform(POST(a, "/plaza/messages", Map.of("content", "ㅎㅇ"))).andExpect(status().isCreated());

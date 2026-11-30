@@ -162,7 +162,11 @@ public class SessionService {
         return new ApiException(HttpStatus.CONFLICT, "NEEDS_CONFIRM", "먼저 스탠드 시간을 확인해 주세요");
     }
 
-    /** 직접 기록: 오늘/어제(daysAgo 0|1) 또는 date(YYYY-MM-DD, 한국 날짜, 오늘 이전)의 정오에 minutes(1~600)분. */
+    private static ApiException tooOld() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "TOO_OLD", "직접 기록은 오늘과 어제만 할 수 있어요");
+    }
+
+    /** 직접 기록: 오늘/어제(daysAgo 0|1 또는 date YYYY-MM-DD, 한국 날짜)의 정오에 minutes(1~600)분. */
     @Transactional
     public SessionResponse manual(long userId, SessionRequest b) {
         long m = RequestJson.node(b.minutes()).isNumber() ? Math.round(b.minutes().asDouble()) : 0;
@@ -171,12 +175,17 @@ public class SessionService {
         LocalDate day;
         try {
             if ((b == null ? null : b.date()) != null) day = LocalDate.parse((b == null ? null : b.date()));
-            else if (RequestJson.present(b.daysAgo())) day = today.minusDays(b.daysAgo().asLong());
+            else if (RequestJson.present(b.daysAgo())) {
+                long ago = b.daysAgo().asLong();
+                if (ago > 1) throw tooOld();
+                day = today.minusDays(ago);
+            }
             else day = today;
         } catch (java.time.format.DateTimeParseException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_DATE", "날짜는 YYYY-MM-DD 형식이에요");
         }
         if (day.isAfter(today)) throw new ApiException(HttpStatus.BAD_REQUEST, "FUTURE", "미래 날짜는 기록할 수 없어요");
+        if (day.isBefore(today.minusDays(1))) throw tooOld();   // 오늘·어제만 (SPEC 밖에서 읽음, LP-06)
         Record book = bookRepository.findReading(userId);
         if (book == null) throw new ApiException(HttpStatus.BAD_REQUEST, "NO_READING_BOOK", "소파에 책을 먼저 올려 주세요");
         Instant start = day.atTime(LocalTime.NOON).atZone(ClockConfig.SEOUL).toInstant();   // 날짜는 선택한 날 정오로 저장 (LP-06)

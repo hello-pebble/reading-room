@@ -73,6 +73,22 @@ class BookTest extends ApiTestBase {
         mvc.perform(GET(u, "/books?status=READING")).andExpect(jsonPath("$[0].readMinutes").value(65));
     }
 
+    @Test
+    void bookFieldsAreCheckedOnTheServer() throws Exception {
+        long u = newUser("alice");
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "coverUrl", "javascript:alert(1)")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_COVER"));
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "coverUrl", "https://img/" + "a".repeat(1000))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_COVER"));
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "author", "가".repeat(201))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_AUTHOR"));
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "isbn", "97889-<script>")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_ISBN"));
+        assertThat(dsl.fetchCount(dsl.selectFrom("book"))).isZero();
+        mvc.perform(POST(u, "/books", Map.of("title", "책", "author", "헤세", "isbn", "978-89-374-6044-9", "coverUrl", "http://img/c.jpg")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.isbn").value("9788937460449"));
+    }
+
     long put(long uid, Map<String, Object> b) throws Exception {
         return body(mvc.perform(POST(uid, "/books", b)).andExpect(status().isCreated()).andReturn()).get("id").asLong();
     }

@@ -14,7 +14,6 @@ const VSLOTS = [
   [32.0, 23.7],
 ]; // 공유방 모닥불 자리 (빈 자리 하나는 "모닥불 피우기")
 const PLAZA = { x0: 1.6, z0: 10.0, x1: 14.6, z1: 20.0, cx: 8.1, cz: 15.0 }; // 대화 가능 구역 (13×10칸). 이 안에 있을 때만 말풍선으로 말할 수 있다
-const VMAX = 100; // 마을 동시 접속 정원 (결정 #41, 조정 가능)
 const ZONE = { x0: 23.0, z0: 4.0, x1: 35.4, z1: 25.6, g0: 4.5, g1: 6.7 }; // 모닥불 구역 (12×21.6칸). g0~g1은 울타리 입구 (위쪽 길이 닿는 북서쪽)
 const inPlaza = (x, z) => x > PLAZA.x0 && x < PLAZA.x1 && z > PLAZA.z0 && z < PLAZA.z1;
 // 체험판용 가짜 이웃. 서버가 생기면 그날 광장에 온 실제 사람으로 바뀐다
@@ -300,7 +299,7 @@ let pzShown = false;
 const pzBox = document.getElementById('plazaChat');
 const pzHeadText = () => {
   const n = API.enabled ? (PZ.people ? PZ.people.length + 1 : null) : NPCS.length + 1; // 서버 연결 모드는 광장 접속 인원(나 포함, 결정 #91)
-  const count = n == null ? '' : ' · 접속 (' + String(n).padStart(2, '0') + '/' + VMAX + ')';
+  const count = n == null ? '' : ' · 접속 ' + n + '명'; // 정원 없이 인원만 (결정 #110)
   document.getElementById('pzHead').textContent =
     '💬 광장 이야기' + count + ' ' + (pzBox.classList.contains('min') ? '▴' : '▾');
 };

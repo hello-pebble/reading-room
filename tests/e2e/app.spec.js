@@ -269,7 +269,7 @@ test('마을: 문으로 나가면 미니맵이 오른쪽 위에, 접속 인원�
   // 마을 어디서나 채팅창이 떠 있으므로(결정 #94) 하단 접속 글자는 숨고 인원은 채팅창 제목에 있다
   await expect(page.locator('#plazaChat')).toBeVisible();
   await expect(page.locator('#online')).toBeHidden();
-  await expect(page.locator('#pzHead')).toHaveText(/접속 \(\d{2}\/\d+\)/);
+  await expect(page.locator('#pzHead')).toHaveText(/접속 \d+명/);
   const c = await page.locator('#plazaChat').boundingBox();
   const overlap = !(c.x + c.width <= m.x + 1 || m.x + m.width <= c.x + 1 || c.y + c.height <= m.y + 1 || m.y + m.height <= c.y + 1);
   expect(overlap, '채팅창이 미니맵을 덮지 않는다').toBe(false);

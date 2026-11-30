@@ -41,7 +41,7 @@ docker compose up -d --build
 
 - [ ] `cd backend && ./gradlew test` 통과 (DB는 내장 또는 `TEST_DATABASE_*`)
 - [ ] `npm run verify`, `npm run e2e` 통과
-- [ ] `GET /health` → `{"status":"ok"}`, `GET /` → 화면, `GET /me`(토큰 없이) → 401, `POST /dev/login` → 404
+- [ ] `GET /health` → `{"status":"ok","version":"<배포한 태그>"}`, `GET /` → 화면, `GET /me`(토큰 없이) → 401, `POST /dev/login` → 404
 - [ ] 브라우저에서 접속 → 닉네임 정하기 → 책 검색·등록 → 광장 글 → 방 개설·입장
 - [ ] HTTPS(프록시/호스팅에서 처리)이면 `FORWARD_HEADERS=native`
 - [ ] DB 백업 방법 정해 두기(`pgdata` 볼륨)
@@ -83,12 +83,7 @@ NL_CERT_KEY=<국립중앙도서관 키>
 ```
 `FORWARD_HEADERS=native`가 없으면 모든 접속자가 Caddy 주소 하나로 보여 IP 제한(책 검색 등)이 전체에 한꺼번에 걸린다.
 
-**3) 빌드와 실행** (`<caddy 네트워크>`는 `docker ps --format '{{.Names}}\t{{.Networks}}'`로 확인)
-```bash
-sudo docker build -t reading-room .
-sudo docker run -d --name reading-room --restart unless-stopped --network <caddy 네트워크> --env-file .env reading-room
-sudo docker logs -f reading-room     # Started … 가 나오면 끝. 첫 시작 때 Flyway가 V1~V18을 만든다
-```
+**3) 빌드와 실행** — 아래 5)의 `rr-deploy`로 한다. 처음 한 번은 스크립트의 `NET`을 Caddy 네트워크 이름으로 바꾼다(`docker ps --format '{{.Names}}\t{{.Networks}}'`로 확인). 로그는 `sudo docker logs -f reading-room`(Started … 가 나오면 끝, 첫 시작 때 Flyway가 스키마를 만든다).
 
 **4) 주소와 Caddy**
 - DuckDNS에서 이름을 만들고 VM 공인 IP를 넣는다. VM의 공인 IP는 **예약(Reserved) IP**로 둔다(임시 IP면 VM을 다시 켤 때 바뀐다).
@@ -101,18 +96,46 @@ readingroom.duckdns.org {
 ```bash
 sudo docker exec caddy caddy validate --config /etc/caddy/Caddyfile
 sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile
-curl https://readingroom.duckdns.org/health     # {"status":"ok"}
+curl https://readingroom.duckdns.org/health     # {"status":"ok","version":"v0.3.0"}
 ```
 인증서는 Caddy가 80/443으로 자동 발급한다(오라클 Security List·iptables에서 80/443이 열려 있어야 한다).
 
-**5) 새 버전 반영** (`main` 머지 뒤)
+**5) 새 버전 반영 — 버전 태그 이미지(결정 #108)**
+
+버전은 git 태그(`v0.3.0` 같은, GitHub 릴리스와 같은 이름)다. 이미지는 `reading-room:<태그>`로 VM에 쌓이고, 지금 버전은 `curl https://readingroom.duckdns.org/health`의 `version`으로 확인한다.
+
+순서: `main`에 머지 → GitHub에서 릴리스(태그) 만들기 → VM에서 `rr-deploy`.
+
+VM의 `~/bin/rr-deploy`(`chmod +x`):
 ```bash
-cd ~/reading-room && git pull && sudo docker build -t reading-room .
-sudo docker rm -f reading-room
-sudo docker run -d --name reading-room --restart unless-stopped --network <caddy 네트워크> --env-file .env reading-room
-sudo docker image prune -f     # 가끔: 이름 없는 옛 이미지 정리
+#!/usr/bin/env bash
+# 사용: rr-deploy [태그]   태그를 안 주면 가장 최근 v* 태그. 이미 만든 태그면 빌드 없이 그 이미지로 바꾼다(되돌리기)
+set -euo pipefail
+NET=<caddy 네트워크>
+KEEP=5                                   # 남겨 둘 버전 이미지 수
+cd ~/reading-room
+git fetch -q --tags origin
+VER=${1:-$(git tag -l 'v*' --sort=-v:refname | head -1)}
+git rev-parse -q --verify "refs/tags/$VER" >/dev/null || { echo "태그 $VER 없음"; exit 1; }
+if ! sudo docker image inspect "reading-room:$VER" >/dev/null 2>&1; then
+  # 작업 폴더를 건드리지 않고 태그 시점 파일로 빌드한다
+  git archive "$VER" | sudo docker build --build-arg APP_VERSION="$VER" -t "reading-room:$VER" -
+fi
+sudo docker rm -f reading-room >/dev/null 2>&1 || true
+sudo docker run -d --name reading-room --restart unless-stopped --network "$NET" --env-file .env "reading-room:$VER"
+sudo docker images reading-room --format '{{.Tag}}' | grep '^v' | sort -rV | tail -n +$((KEEP+1)) \
+  | xargs -r -I{} sudo docker rmi "reading-room:{}" || true    # 오래된 버전 정리(쓰는 중이면 남는다)
+sudo docker image prune -f >/dev/null
+echo "배포: $VER"
 ```
-교체하는 수십 초 동안 접속이 끊긴다. 데이터는 Supabase에 있어 그대로다. 컨테이너를 다시 만들어야(`rm` 뒤 `run`) 바뀐 `.env`도 읽는다.
+```bash
+rr-deploy            # 최신 태그로
+rr-deploy v0.2.0     # 이전 버전으로 되돌리기(이미지가 남아 있으면 빌드 없이 수 초)
+sudo docker images reading-room   # 남아 있는 버전
+```
+- 교체하는 수십 초 동안 접속이 끊긴다. 데이터는 Supabase에 있어 그대로다. 컨테이너를 다시 만들므로 바뀐 `.env`도 읽는다.
+- **되돌리기와 DB:** 마이그레이션은 앞으로만 간다. 옛 이미지는 새 마이그레이션을 무시하고 뜨지만(Flyway 기본), 새 버전이 열·테이블을 **추가만** 했을 때 안전하다. 열 삭제·이름 바꾸기·`NOT NULL` 추가가 든 릴리스는 릴리스 노트에 "되돌리기 불가"를 적는다.
+- 태그가 없는 커밋을 급히 올려야 하면 `git archive main | sudo docker build --build-arg APP_VERSION=main-$(git rev-parse --short main) -t reading-room:hotfix -`처럼 따로 이름을 붙인다.
 
 **확인한 것(2026-11-27):** `/health`, `/`(화면·3D), 토큰 없는 `/me` 401, `/dev/login`·`/dev/users` 404, 보안 헤더와 HTTPS의 HSTS, 게스트 시작·닉네임·책 검색(카카오)·등록·광장 글(한국 시간)·모닥불 개설·초대 미리보기·입장(같은 사람 다시 입장은 200)·보관 동의·대화·나가기·닫기. 확인 못 한 것: 스탠드 타이머, 달력, 기기 이전 코드, 이웃집, 폰 화면. 고른 책의 전체 쪽수가 비어 있던 경우가 있어 `NL_CERT_KEY`를 확인한다.
 

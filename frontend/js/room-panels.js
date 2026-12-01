@@ -33,7 +33,7 @@ function sofaPanel() {
   if (panelView.mode === 'drop') {
     return (
       head('포기할까요?') +
-      `<p>『${esc(r.title)}』${eulReul(r.title)} 소파에서 내려요. 남긴 메모 ${r.notes.length}개는 책장의 ‘포기한 책’에 그대로 보관돼요.</p>
+      `<p>『${esc(r.title)}』${eulReul(r.title)} 소파에서 내려요. 남긴 메모 ${r.notes.length}개는 책장의 ‘하차한 책’에 그대로 보관돼요.</p>
   <div class="row"><button class="grow" data-act="cancelFinish">계속 읽기</button><button class="grow" data-act="doDrop" style="color:var(--danger)">포기</button></div>`
     );
   }
@@ -173,7 +173,7 @@ function shelfPanel() {
     return (
       head('책장') +
       `<button class="ghost" data-act="back" style="padding:4px 0">← 목록</button>
-   <div class="row" style="margin-top:6px">${bthumb(b)}<div class="grow"><b>『${esc(b.title)}』</b><div class="muted">${[esc(b.author), later ? '나중에 읽을 책' : v.drop ? '포기' : shortDate(b.finishedAt) + ' 완독'].filter(Boolean).join(' · ')}</div>${!later && minOfBook(b.id) > 0 ? `<div class="muted">⏱ 읽은 시간 ${fmtMin(minOfBook(b.id))} · 기록 ${countOfBook(b.id)}번</div>` : ''}</div>${later ? `<button class="primary" data-act="laterToSofa" data-id="${b.id}" style="flex:none">읽기</button>` : ''}</div>
+   <div class="row" style="margin-top:6px">${bthumb(b)}<div class="grow"><b>『${esc(b.title)}』</b><div class="muted">${[esc(b.author), later ? '나중에 읽을 책' : v.drop ? '하차' : shortDate(b.finishedAt) + ' 완독'].filter(Boolean).join(' · ')}</div>${!later && minOfBook(b.id) > 0 ? `<div class="muted">⏱ 읽은 시간 ${fmtMin(minOfBook(b.id))} · 기록 ${countOfBook(b.id)}번</div>` : ''}</div>${later ? `<button class="primary" data-act="laterToSofa" data-id="${b.id}" style="flex:none">읽기</button>` : ''}</div>
    ${tabs.length ? `<div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}${body}`
     );
   }
@@ -183,7 +183,7 @@ function shelfPanel() {
   return (
     head('책장') +
     incomingGiftHtml() +
-    `<div class="tabs"><button data-act="list" data-t="done" class="${!showDrop && !showLater ? 'on' : ''}">다 읽은 책 ${S.finished.length}</button><button data-act="list" data-t="drop" class="${showDrop ? 'on' : ''}">포기한 책 ${S.dropped.length}</button><button data-act="list" data-t="later" class="${showLater ? 'on' : ''}">나중에 읽을 책 ${S.later.length}</button></div>
+    `<div class="tabs"><button data-act="list" data-t="done" class="${!showDrop && !showLater ? 'on' : ''}">다 읽은 책 ${S.finished.length}</button><button data-act="list" data-t="drop" class="${showDrop ? 'on' : ''}">하차한 책 ${S.dropped.length}</button><button data-act="list" data-t="later" class="${showLater ? 'on' : ''}">나중에 읽을 책 ${S.later.length}</button></div>
   ${showLater ? '<p class="muted">공유방에서 가져왔는데 아직 내 책장에 없는 책이에요. 이 책을 소파에 올리면 이 목록에서 빠지고, 공유방 기록은 그대로 따라와요.</p>' : ''}
   ${list.length ? list.map((b) => `<button class="book" data-act="openBook" data-id="${b.id}" data-drop="${showDrop ? 1 : 0}"><div class="spine" style="background:${bookColor(b.title)}"></div><div class="grow"><div>『${esc(b.title)}』</div><div class="muted">${esc(b.author)}${b.rating ? ' · ' + '★'.repeat(b.rating) : ''}</div></div>${b.rooms && b.rooms.length ? '<span class="badge">공유방</span>' : ''}</button>`).join('') : '<p class="muted">아직 없어요.</p>'}`
   );
@@ -238,7 +238,7 @@ const goalStatText = (c) =>
       c.goal +
       '권' +
       (c.done >= c.goal ? ' · 목표 달성' : c.off < 0 ? ' · 목표 미달성' : '') +
-      ' · 포기한 책은 세지 않아요';
+      ' · 하차한 책은 세지 않아요';
 function calendarPanel() {
   const off = Math.min(0, panelView.calOff || 0),
     c = calData(off),
@@ -275,16 +275,15 @@ function windowPanel() {
       .map((n) => {
         const [l, c] = K[n.kind];
         let act = '';
-        if (n.kind === 'OPEN') act = `<button data-act="goVillage">마을로 가기</button>`;
-        if (n.kind === 'SOON')
-          act = `<button data-act="alarm" data-id="${n.id}">${n.alarm ? '알림 받는 중 ✓' : '알림 받기'}</button>`;
-        if (n.kind === 'CLOSED')
-          act = n.done
-            ? `<span class="muted">내 서재로 가져옴 ✓</span>`
-            : rcEmpty(n)
-              ? `<span class="muted">가져올 대화가 없어요</span>`
-              : `<button class="primary" data-act="import" data-id="${n.id}">내 서재로 가져오기</button>`;
-        return `<div class="card"><div class="row"><span class="badge ${c}">${l}</span>${rcUnread(n) ? '<span class="badge">새 글</span>' : ''}<b class="grow" style="font-weight:normal">${esc(n.title)}</b></div><div class="muted" style="margin:6px 0 8px">${esc(roomSub(n))}</div>${act}</div>`;
+        if (n.kind === 'OPEN') act = '<button data-act="goVillage" aria-label="마을로 가기" title="마을로 가기">마을로</button>';
+        if (n.kind === 'SOON') act = alarmBtn(n); // 게시판 카드와 같은 짧은 버튼 (shared-room.js, 결정 #123)
+        if (n.kind === 'CLOSED') act = importAct(n);
+        return actCard(
+          `<span class="badge ${c}">${l}</span>${rcUnread(n) ? '<span class="badge">새 글</span>' : ''}`,
+          esc(n.title),
+          esc(roomSub(n)),
+          act,
+        );
       })
       .join('') +
     '<p class="muted">공유방 기록은 종료 후 7일 동안만 보관돼요.</p>' +

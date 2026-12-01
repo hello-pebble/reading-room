@@ -691,7 +691,8 @@ test('창문: 대화 없는 종료 방은 가져오기 버튼이 없다', () => 
   const a = load();
   a.ev(`S.news=[{id:'e1',kind:'CLOSED',title:'빈',book:'책',messages:[],deleteAt:Date.now()+5e8,done:false}];openF('window')`);
   assert.equal(a.doc.querySelector('#panel [data-act=import]'), null);
-  assert.match(a.doc.getElementById('panel').textContent, /가져올 대화가 없어요/);
+  assert.match(a.doc.getElementById('panel').textContent, /대화 없음/, '카드 오른쪽 자리가 좁아 짧게 쓴다 (결정 #123)');
+  assert.ok(a.doc.querySelector('#panel [title="가져올 대화가 없어요"]'), '원래 문구는 title에 남는다');
   fin(a);
 });
 
@@ -3251,5 +3252,33 @@ test('나중에 읽을 책 상세: 가져온 공유방 기록이 없으면 [공�
   const some = open([{ title: '모모 같이 읽기', period: '11.01 ~ 11.08', messages: [{ who: '참여자 A', text: '좋았어요' }] }]);
   assert.match(some, /공유방 1/);
   assert.match(some, /좋았어요/);
+  fin(a);
+});
+
+// ---- 카드 버튼은 내용과 한 줄에 (결정 #123) ----
+test('창문·마을 게시판의 방 카드: 버튼이 제목·설명과 같은 줄 오른쪽에 있다 (결정 #123)', () => {
+  const a = load();
+  const sameRow = (sel) =>
+    [...a.doc.querySelectorAll(sel)].map((btn) => {
+      const card = btn.closest('.card');
+      const row = btn.closest('.card > .row');
+      return !!row && row.parentElement === card && row.querySelector('.grow .muted') !== null;
+    });
+  a.ev(`openF('window')`);
+  const w = sameRow('#panel .card [data-act=goVillage], #panel .card [data-act=import]');
+  assert.ok(w.length >= 2 && w.every(Boolean), '창문 카드의 버튼이 내용과 같은 줄');
+  a.ev(`closePanel(); ROOM_L=L; VIEW='village'; openV('board')`);
+  const b = sameRow('#panel .card [data-act=enterRoom], #panel .card [data-act=import]');
+  assert.ok(b.length >= 2 && b.every(Boolean), '게시판 카드의 버튼이 내용과 같은 줄');
+  fin(a);
+});
+
+test('책장: "포기한 책"을 "하차한 책"으로 부른다 (결정 #123)', () => {
+  const a = load();
+  a.ev(`S.dropped=[{id:51,title:'모모',author:'엔데',cover:'',isbn:'',notes:[],rooms:[],finishedAt:'2026.11.20'}]; openF('shelf')`);
+  assert.match(text(a, 'panel'), /하차한 책 1/);
+  assert.doesNotMatch(text(a, 'panel'), /포기한 책/);
+  a.ev(`panelView={list:'drop', drop:true, book:51}; renderPanel()`);
+  assert.match(a.doc.querySelector('#panel .row .muted').textContent, /엔데 · 하차/);
   fin(a);
 });

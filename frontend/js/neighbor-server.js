@@ -169,6 +169,33 @@ async function serverConfirmRecommendation() {
     recBusy = false;
   }
 }
+// 받은 추천을 "나중에 읽을 책"에 담고 확인한다 (결정 #121). 담기가 실패하면 확인하지 않아 추천이 그대로 남는다.
+// 서버는 같은 ISBN의 나중에 읽을 책이 있으면 그 책을 돌려주므로 다시 눌러도 겹치지 않는다
+async function serverRecommendationToLater() {
+  const g = S.recommendations.me;
+  if (recBusy || !g) return;
+  recBusy = true;
+  try {
+    const bk = g.book,
+      b = await API.post('/books', { title: bk.title, author: bk.author || undefined, isbn: bk.isbn || undefined, coverUrl: bk.cover || undefined, status: 'LATER' });
+    if (!S.later.some((x) => x.id === b.id)) S.later.push({ ...bookFromServer(b, []), addedAt: kstYmd(b.startedAt) });
+    save();
+    try {
+      await API.post('/me/recommendation/confirm');
+    } catch (e) {
+      if (e.status !== 404) throw e; // 이미 확인된 추천이었다: 담은 것으로 충분하다
+    }
+    delete S.recommendations.me;
+    save();
+    render();
+    renderPanel();
+    toast('『' + b.title + '』' + eulReul(b.title) + ' "나중에 읽을 책"에 담았어요');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    recBusy = false;
+  }
+}
 // 내 방에 있는 동안 이웃이 책을 꽂았는지 가끔 확인한다
 function startIncomingWatch() {
   if (incomingTimer) return;

@@ -169,7 +169,9 @@ function incomingGiftHtml() {
   const g = S.recommendations.me;
   if (!g) return '';
   const mine = ownsBook(g.book);
-  return `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b>${giftCard(g)}${mine ? '<p class="muted" style="margin:6px 0">이미 내 책에 있어요.</p>' : ''}<div class="row wrap" style="margin-top:6px">${mine ? '' : '<button class="primary" data-act="giftLater">나중에 읽을 책에 담기</button>'}<button data-act="giftRead" data-house="me">${mine ? '확인했어요' : '확인만'}</button></div></div>`;
+  // 책(표지·제목·저자)과 같은 줄 오른쪽에 버튼을 세로로 둔다. 자리가 좁아 짧게 쓰고 원래 이름은 aria-label·title에 (결정 #123)
+  const btn = (attrs, short, full) => `<button ${attrs} aria-label="${full}" title="${full}">${short}</button>`;
+  return `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b><div class="row gift-row"><div class="grow">${giftCard(g)}${mine ? '<p class="muted" style="margin:0">이미 내 책에 있어요.</p>' : ''}</div><div class="gift-acts">${mine ? '' : btn('class="primary" data-act="giftLater"', '담기', '나중에 읽을 책에 담기')}${btn('data-act="giftRead" data-house="me"', '확인', mine ? '확인했어요' : '담지 않고 확인만')}</div></div></div>`;
 }
 function neighborAction(act, b) {
   if (act === 'giftPut') {

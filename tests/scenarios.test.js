@@ -3228,7 +3228,7 @@ test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번
 test('서버 받은 추천: [나중에 읽을 책에 담기]는 내 책에 LATER로 담은 뒤 확인하고, [확인만]은 담지 않는다', async () => {
   const { srv, a } = await nbApp((s) => s.seedRecommendation('carol', 'alice', '모모'));
   a.ev(`openF('shelf')`);
-  assert.match(text(a, 'panel'), /나중에 읽을 책에 담기/);
+  assert.ok(a.doc.querySelector('#panel [data-act=giftLater][aria-label="나중에 읽을 책에 담기"]'));
   const later = a.doc.querySelector('#panel [data-act=giftLater]');
   later.click();
   later.click(); // 광클해도 한 번만
@@ -3263,5 +3263,19 @@ test('받은 추천: 이미 내 책에 있는 책이면 [확인만] 있고, 체�
   assert.equal(a.doc.querySelector('#panel [data-act=giftLater]'), null, '이미 담긴 책이면 담기 버튼이 없어요');
   assert.match(text(a, 'panel'), /이미 내 책에 있어요/);
   assert.ok(a.doc.querySelector('#panel [data-act=giftRead][data-house=me]'));
+  fin(a);
+});
+
+test('받은 추천 카드: 버튼이 책과 같은 줄 오른쪽에 짧은 이름으로 있고, 원래 이름은 aria-label에 둔다 (결정 #121·#123)', () => {
+  const a = load();
+  a.ev(`S.recommendations.me = { from: '이웃', book: { title: '모모', author: '엔데', cover: '', isbn: '' }, at: Date.now() }; openF('shelf')`);
+  const later = a.doc.querySelector('#panel [data-act=giftLater]'),
+    read = a.doc.querySelector('#panel [data-act=giftRead][data-house=me]');
+  for (const b of [later, read]) {
+    const row = b.closest('.gift-row');
+    assert.ok(row && row.textContent.includes('모모'), '책과 같은 줄');
+  }
+  assert.deepEqual([later.textContent.trim(), later.getAttribute('aria-label')], ['담기', '나중에 읽을 책에 담기']);
+  assert.deepEqual([read.textContent.trim(), read.getAttribute('aria-label')], ['확인', '담지 않고 확인만']);
   fin(a);
 });

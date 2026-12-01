@@ -47,6 +47,19 @@
   flex: none;
   white-space: nowrap;
 }
+/* 받은 추천 카드: 책 오른쪽 끝에 [담기]·[확인]을 세로로 (결정 #123) */
+.gift-row {
+  align-items: center;
+}
+.gift-row > .grow {
+  min-width: 0;
+}
+.gift-acts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .neighbor-gift {
   display: flex;
   align-items: center;

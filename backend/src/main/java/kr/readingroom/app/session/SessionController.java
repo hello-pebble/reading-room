@@ -24,6 +24,14 @@ public class SessionController {
         return idem.run(uid, key, "/sessions/start", HttpStatus.CREATED, SessionResponse.class, () -> sessions.start(uid));
     }
 
+    /** 책별 최근 기록 (스탠드 창의 "최근 기록", 결정 #125) */
+    @GetMapping
+    public java.util.List<SessionResponse> recent(@RequestAttribute(UserIdFilter.ATTR) long uid,
+                                                  @RequestParam(required = false) Long bookId,
+                                                  @RequestParam(defaultValue = "5") int limit) {
+        return sessions.recent(uid, bookId, limit);
+    }
+
     @GetMapping("/current")
     public CurrentSessionResponse current(@RequestAttribute(UserIdFilter.ATTR) long uid) {
         return sessions.current(uid);

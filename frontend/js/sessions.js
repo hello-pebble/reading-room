@@ -1,6 +1,6 @@
 // 스탠드 타이머 · 서버 연결 모드(?api=)의 스탠드 켜기·끄기·계속·확인·직접 기록과 오늘 읽은 시간 (서버 연결 2‑2단계).
 // ?api가 없으면 아무것도 하지 않는다. 서버 시각이 기준이다: 화면 시계와의 차이(skew)를 재서 켠 시각을 화면 시계로 바꿔 쓰고,
-// 실패하면 서버 문구를 보이고 화면 상태는 그대로 둔다. 서버에 목록 API가 없어 S.sessions에는 이 화면에서 끝낸 기록만 쌓인다.
+// 실패하면 서버 문구를 보이고 화면 상태는 그대로 둔다. S.sessions에는 이 화면에서 끝낸 기록만 쌓이고, 스탠드 창의 "최근 기록"은 서버의 책별 목록(GET /sessions?bookId=)으로 받는다(결정 #125).
 const SES = { skew: 0, todayBase: 0, busy: {} };
 
 const sesMs = (iso) => (iso ? Date.parse(iso) - SES.skew : null); // 서버 시각 → 화면 시계(ms)
@@ -35,7 +35,31 @@ async function refreshBookTotals() {
   save();
   render();
 }
+// 스탠드 창의 "최근 기록" (결정 #125). 체험판은 화면 기록, 서버 연결 모드는 GET /sessions?bookId=로 받는다
+// (전에는 이 화면에서 끝낸 기록만 있어 새로고침하면 "아직 기록이 없어요"였다). 받는 중이면 null
+function recentSessions(bookId) {
+  if (!API.enabled) return S.sessions.filter((x) => x.bookId === bookId).sort((p, q) => q.startedAt - p.startedAt).slice(0, 5);
+  if (SES.recent && SES.recent.bookId === bookId) return SES.recent.list;
+  loadRecentSessions(bookId);
+  return null;
+}
+async function loadRecentSessions(bookId) {
+  if (SES.recentBusy === bookId || (SES.recentErr && SES.recentErr === bookId)) return;
+  SES.recentBusy = bookId;
+  try {
+    const list = await API.get('/sessions?bookId=' + bookId + '&limit=5');
+    SES.recent = { bookId, list: list.map(recordFromServer) };
+    SES.recentErr = null;
+  } catch (e) {
+    SES.recentErr = bookId; // 다시 열거나 기록을 새로 남기면 다시 묻는다
+  } finally {
+    SES.recentBusy = null;
+  }
+  if (panelOpen === 'lamp') renderPanel();
+}
 function sesRefresh() {
+  SES.recent = null; // 기록이 바뀌었다: 다음에 그릴 때 다시 받는다
+  SES.recentErr = null;
   refreshToday().catch(() => {});
   refreshBookTotals().catch(() => {});
   calRefresh(); // 독서한 날·연속일이 바뀐다 (calendar.js)

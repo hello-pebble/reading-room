@@ -60,6 +60,13 @@ public class SessionRepository {
         return dsl.fetchOne("select * from reading_session where id = ?", id);
     }
 
+    /** 그 사용자의 그 책 기록 중 끝난 것(DONE)만, 최근에 끝난 것부터 (책별 최근 기록, 결정 #125) */
+    public Result<Record> recentDone(long userId, long bookId, int limit) {
+        return dsl.fetch("""
+                select * from reading_session where user_id = ? and book_id = ? and status = 'DONE'
+                order by ended_at desc, id desc limit ?""", userId, bookId, limit);
+    }
+
     public Record findActive(long userId) {
         return dsl.fetchOne("select * from reading_session where user_id = ? and status in ('RUNNING','NEEDS_CONFIRM')", userId);
     }

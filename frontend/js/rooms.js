@@ -147,7 +147,11 @@ async function joinPublicThenAgree(n) {
     await loadRooms();
     const m = S.news.find((x) => x.id === n.id);
     if (m && m.kind === 'OPEN') {
-      closePanel();
+      // 대화창(이 방의 창)을 연 채로 모닥불에 들어간다. 전에는 창을 닫고 들어가 대화창이 없고,
+      // [← 마을로]·참여자·방 정보도 창을 다시 그리는 방식이라 아무것도 뜨지 않아 모닥불에 갇혔다
+      panelOpen = 'room:' + m.id;
+      panelView = { readAt: m.lastRead || 0 };
+      backdrop.classList.add('open');
       enterCamp(m);
     } else renderPanel();
   } catch (e) {

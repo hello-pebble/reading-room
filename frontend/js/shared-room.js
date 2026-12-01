@@ -196,7 +196,7 @@ function roomCard(n, noAct, hideTitle) {
   return actCard(
     `<span class="badge ${K[1]}">${K[0]}</span>${tag}${rcUnread(n) ? '<span class="badge">새 글</span>' : ''}${n.mine ? '<span class="badge">내가 연 방</span>' : ''}${n.locked ? '<span class="badge gray">초대 코드 필요</span>' : ''}${n.vis === 'public' && !n.mine ? '<span class="badge gray">누구나</span>' : ''}`,
     hideTitle ? '' : esc(n.title),
-    esc(roomSub(n)) + (n.period ? ' · ' + esc(n.period) : ''),
+    [esc(roomSub(n)), n.period ? esc(n.period) : ''].filter(Boolean).join(' · '), // 아직 참여하지 않은 방은 roomSub가 비어 "·"로 시작했다
     act,
   );
 }

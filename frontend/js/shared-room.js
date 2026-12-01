@@ -138,12 +138,11 @@ function leaveCamp() {
   buildSr();
   render();
 }
-// 모닥불 장면에서 ✕·← 마을로·Esc를 누르면 바로 나가지 않고 한 번 묻는다 (접어 둔 상태면 창을 다시 펼쳐서 묻는다)
+// 모닥불 장면에서 ✕·← 마을로·Esc를 누르면 바로 나가지 않고 가운데 모달로 한 번 묻는다 (결정 #120).
+// 대화창 안에 물으면 확인 버튼이 있는 줄 모르고 "왜 안 나가지지" 하게 된다. 대화창이 접혀 있어도 모달은 뜬다
 function askExitCamp() {
   if (VIEW !== 'shared') return closePanel();
-  if (backdrop.classList.contains('min')) toggleCampChat();
-  panelView.sheet = null;
-  panelView.exitAsk = true;
+  panelView.sheet = 'exit';
   renderPanel();
 }
 function toggleCampChat() {
@@ -153,13 +152,13 @@ function toggleCampChat() {
   if (!min) focusPanel();
 }
 
-// 모닥불 장면의 참여자·방 정보 모달 (대화창과 따로). panelView.sheet가 'members' 또는 'info'일 때만 뜬다
+// 모닥불 장면의 참여자·방 정보·나가기 확인 모달 (대화창과 따로). panelView.sheet가 'members'·'info'·'exit'일 때만 뜬다
 function renderCampModal() {
   const m = document.getElementById('campModal'),
     p = document.getElementById('campModalPanel'),
     v = panelView.sheet,
     n = S.news.find((x) => x.id === CAMP_ID);
-  const on = VIEW === 'shared' && !!n && (v === 'members' || v === 'info');
+  const on = VIEW === 'shared' && !!n && (v === 'members' || v === 'info' || v === 'exit');
   m.classList.toggle('open', on);
   document
     .querySelectorAll('#campSide [data-camp]')
@@ -168,6 +167,13 @@ function renderCampModal() {
     p.innerHTML = '';
     return;
   }
+  if (v === 'exit') {
+    p.setAttribute('aria-label', '모닥불 나가기 확인');
+    p.innerHTML = `<div class="panel-head"><h2>모닥불에서 나갈까요?</h2></div><div class="cm-body"><p style="margin:0">마을로 돌아가요. 방은 계속 열려 있고 다시 들어올 수 있어요. 대화도 그대로 남아요.</p></div><div class="foot"><div class="row"><button class="grow" data-act="campStay">계속 있기</button><button class="primary grow" data-act="campLeave">마을로 나가기</button></div></div>`;
+    p.querySelector('[data-act=campLeave]').focus();
+    return;
+  }
+  p.setAttribute('aria-label', '참여자 · 방 정보');
   const old = p.querySelector('.cm-body'),
     top = old ? old.scrollTop : 0,
     [body, foot] = v === 'members' ? [rcMembersHtml(n), ''] : rcInfoHtml(n, true);

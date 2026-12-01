@@ -3223,3 +3223,45 @@ test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번
   assert.equal(calls(srv, 'POST', /\/neighbors\/[^/]+\/recommendation$/).length, 1);
   fin(a);
 });
+
+// ---- 받은 추천 책을 "나중에 읽을 책"에 담는다 (결정 #121) ----
+test('서버 받은 추천: [나중에 읽을 책에 담기]는 내 책에 LATER로 담은 뒤 확인하고, [확인만]은 담지 않는다', async () => {
+  const { srv, a } = await nbApp((s) => s.seedRecommendation('carol', 'alice', '모모'));
+  a.ev(`openF('shelf')`);
+  assert.match(text(a, 'panel'), /나중에 읽을 책에 담기/);
+  const later = a.doc.querySelector('#panel [data-act=giftLater]');
+  later.click();
+  later.click(); // 광클해도 한 번만
+  await settle();
+  await settle();
+  const add = calls(srv, 'POST', /^\/books$/);
+  assert.equal(add.length, 1);
+  assert.deepEqual([add[0].body.status, add[0].body.title, add[0].body.isbn], ['LATER', '모모', '9788937462788']);
+  assert.equal(calls(srv, 'POST', /\/me\/recommendation\/confirm$/).length, 1, '담은 뒤 확인까지 해요');
+  assert.ok(a.state().later.some((b) => b.title === '모모'), '나중에 읽을 책에 들어가요');
+  assert.equal(a.ev('S.recommendations.me === undefined'), true);
+  assert.ok(srv.users.alice.books.some((b) => b.title === '모모' && b.status === 'LATER'), '서버에도 담겨요');
+  fin(a);
+
+  const r2 = await nbApp((s) => s.seedRecommendation('carol', 'alice', '모모'));
+  r2.a.ev(`openF('shelf')`);
+  r2.a.click('#panel [data-act=giftRead][data-house=me]');
+  await settle();
+  assert.equal(calls(r2.srv, 'POST', /^\/books$/).length, 0, '[확인만]은 담지 않아요');
+  assert.equal(calls(r2.srv, 'POST', /\/me\/recommendation\/confirm$/).length, 1);
+  assert.equal(r2.a.state().later.some((b) => b.title === '모모'), false);
+  fin(r2.a);
+});
+
+test('받은 추천: 이미 내 책에 있는 책이면 [확인만] 있고, 체험판에서도 나중에 읽을 책에 담긴다', () => {
+  const a = load();
+  a.ev(`S.recommendations.me = { from: '이웃', book: { title: '모모', author: '엔데', cover: '', isbn: '' }, at: Date.now() }; openF('shelf')`);
+  a.click('#panel [data-act=giftLater]');
+  assert.ok(a.state().later.some((b) => b.title === '모모'));
+  assert.equal(a.ev('S.recommendations.me === undefined'), true);
+  a.ev(`S.recommendations.me = { from: '이웃', book: { title: '모모', author: '엔데', cover: '', isbn: '' }, at: Date.now() }; renderPanel()`);
+  assert.equal(a.doc.querySelector('#panel [data-act=giftLater]'), null, '이미 담긴 책이면 담기 버튼이 없어요');
+  assert.match(text(a, 'panel'), /이미 내 책에 있어요/);
+  assert.ok(a.doc.querySelector('#panel [data-act=giftRead][data-house=me]'));
+  fin(a);
+});

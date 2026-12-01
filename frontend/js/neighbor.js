@@ -159,11 +159,17 @@ function putRecommendation(key) {
   toast('책장 아래 칸에 책을 꽂아 두었어요');
   return true;
 }
+// 추천받은 책이 이미 내 책(소파·책장·나중에 읽을 책)에 있는가: 같은 ISBN이나 같은 제목
+const ownsBook = (bk) =>
+  [S.reading, ...S.finished, ...S.dropped, ...S.later].some(
+    (x) => x && ((bk.isbn && x.isbn === bk.isbn) || rcKey(x.title) === rcKey(bk.title)),
+  );
+// 받은 추천은 확인할 때 "나중에 읽을 책"에 담을 수 있다. 그냥 확인하면 사라진다 (결정 #121)
 function incomingGiftHtml() {
   const g = S.recommendations.me;
-  return g
-    ? `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b>${giftCard(g)}<button data-act="giftRead" data-house="me">확인했어요</button></div>`
-    : '';
+  if (!g) return '';
+  const mine = ownsBook(g.book);
+  return `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b>${giftCard(g)}${mine ? '<p class="muted" style="margin:6px 0">이미 내 책에 있어요.</p>' : ''}<div class="row wrap" style="margin-top:6px">${mine ? '' : '<button class="primary" data-act="giftLater">나중에 읽을 책에 담기</button>'}<button data-act="giftRead" data-house="me">${mine ? '확인했어요' : '확인만'}</button></div></div>`;
 }
 function neighborAction(act, b) {
   if (act === 'giftPut') {
@@ -175,6 +181,21 @@ function neighborAction(act, b) {
       panelView.ownerPreview = true;
       renderPanel();
     }
+    return true;
+  }
+  if (act === 'giftLater') {
+    const g = S.recommendations.me;
+    if (!g || !(VIEW === 'room' && panelOpen === 'shelf')) return true;
+    if (API.enabled) {
+      serverRecommendationToLater(); // 서버의 내 책에 LATER로 담고 나서 확인한다 (neighbor-server.js)
+      return true;
+    }
+    S.later.push({ id: Date.now(), ...g.book, addedAt: ymd(), notes: [], rooms: [] });
+    delete S.recommendations.me;
+    save();
+    render();
+    renderPanel();
+    toast('『' + g.book.title + '』' + eulReul(g.book.title) + ' "나중에 읽을 책"에 담았어요');
     return true;
   }
   if (act === 'giftRead') {

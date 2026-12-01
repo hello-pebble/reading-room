@@ -63,7 +63,7 @@ public class BookService {
             Record r = bookRepository.insert(userId, isbn, title.trim(), author, cover, total, cur, "READING", clock.instant().toString());
             return view(r);
         } catch (DuplicateKeyException e) {
-            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요");
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요");
         }
     }
 
@@ -75,7 +75,7 @@ public class BookService {
         try {
             return view(bookRepository.promoteLater(id, null, 0, clock.instant().toString()));
         } catch (DuplicateKeyException e) {
-            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요");
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요");
         }
     }
 

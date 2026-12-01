@@ -4,8 +4,10 @@
 // 대화창을 보고 있으면 읽음을 서버에 알려 새 글 별(✦)을 끈다. 종료된 방도 보관 기간 안에는 읽을 수 있다(보내기 칸은 없다).
 let ROOM_POLL = 3000; // 새 글을 묻는 간격(ms)
 const RC = { timer: null, busy: false, sending: false, tick: 0 };
-// 참여 인원·명단은 새 글 확인 3번에 1번(약 9초) 같이 묻는다. ponytail: 확인 주기를 따로 두지 않았다, 더 빨라야 하면 이 값을 줄인다
-const PEOPLE_EVERY = 3;
+// 참여 인원·명단은 새 글을 확인할 때마다(약 3초) 같이 묻는다. 내가 들어간 뒤 합류한 사람의 캐릭터·인원이 새로고침 없이 보여야 한다.
+// 전에는 3번에 1번(약 9초)이라 새 사람의 글이 먼저 뜨고 캐릭터·인원은 한참 뒤에 바뀌었다.
+// ponytail: 짧은 주기로 묻는다(명단은 작다). 사람이 많아져 부담이 되면 SSE(광장 접속 인원처럼)로 바꾼다
+let PEOPLE_EVERY = 1;
 
 // 서버의 글 → 화면의 글(shared-chat.js의 모양). 내 글은 who가 '나', 나간 사람의 글은 left
 const roomMsgFromServer = (m) => ({
@@ -29,6 +31,8 @@ function roomMerge(n, list) {
   n.msgLast = list.reduce((a, m) => Math.max(a, m.id), n.msgLast || 0);
   n.msgLoaded = true;
   if (!fresh.length) return;
+  // 처음 보는 사람이 말했다: 방금 들어온 사람이니 명단을 바로 다시 받아 캐릭터·인원을 맞춘다 (rooms.js)
+  if (n.kind === 'OPEN' && fresh.some((m) => m.who !== '나' && !m.left && !(n.members || []).includes(m.who))) loadCampPeople(n, true);
   n.messages = n.messages.concat(fresh).slice(-300);
   fresh.forEach((m) => campBubble(n, m));
   save();

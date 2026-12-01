@@ -3224,6 +3224,18 @@ test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번
   fin(a);
 });
 
+test('누구나 모닥불의 방 정보에는 초대 링크·코드가 없고, 초대 방에는 그대로 있다 (결정 #119)', () => {
+  const a = load();
+  const html = (vis) => a.ev(`rcInfoHtml({...S.news.find((n) => n.kind === 'OPEN'), vis: '${vis}', inviteCode: 'ABCD2345'})`);
+  const pub = html('public');
+  assert.match(pub, /누구나 \(초대 코드 없이\)/);
+  assert.doesNotMatch(pub, /초대 링크|초대 코드 <b|코드 복사|data-act="copyLink"/);
+  const inv = html('invite');
+  assert.match(inv, /초대 링크/);
+  assert.match(inv, /ABCD2345/);
+  fin(a);
+});
+
 // 체험판의 테스트 도구는 화면 시계·가짜 상태만 바꾼다. 실서버(서버 연결 모드)에는 하나도 보이면 안 된다
 test('테스트 도구: 스탠드·개방 시각·모닥불 방 정보·데모 초기화는 체험판에만 있고 서버 연결 모드에는 없다', async () => {
   const tools = (a) => {

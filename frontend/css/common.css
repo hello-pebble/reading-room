@@ -408,6 +408,24 @@ aside.panel::-webkit-scrollbar-button {
   background: #fff;
   margin: 8px 0;
 }
+/* 카드 오른쪽 끝의 버튼(결정 #123): 내용이 줄바꿈되어도 버튼은 한 줄로 오른쪽에 둔다 */
+.act-row {
+  align-items: center;
+}
+.act-row > .grow {
+  min-width: 0;
+}
+.act-top {
+  gap: 4px 6px;
+}
+.act-title {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.card-act {
+  flex: none;
+  white-space: nowrap;
+}
 /* 내 계정의 두 갈래: 누르는 카드 하나에 할 일 하나 (결정 #104) */
 .acct-choice {
   display: block;

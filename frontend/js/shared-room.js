@@ -187,20 +187,34 @@ function roomCard(n, noAct, hideTitle) {
   const K = { OPEN: ['진행 중', ''], SOON: ['예정', 'gray'], CLOSED: ['종료', 'warn'] }[n.kind];
   let act = '';
   if (n.kind === 'OPEN') act = `<button class="primary" data-act="enterRoom" data-id="${n.id}">들어가기</button>`;
-  if (n.kind === 'SOON')
-    act = `<button data-act="alarm" data-id="${n.id}">${n.alarm ? '알림 받는 중 ✓' : '알림 받기'}</button>`;
-  if (n.kind === 'CLOSED')
-    act = n.done
-      ? `<span class="muted">내 서재로 가져옴 ✓</span>`
-      : rcEmpty(n)
-        ? `<span class="muted">가져올 대화가 없어요</span>`
-        : `<button class="primary" data-act="import" data-id="${n.id}">내 서재로 가져오기</button>`;
-  if (n.locked && n.kind !== 'CLOSED') act = `<button data-act="joinWithCode" data-id="${n.id}">초대 코드로 입장</button>`; // 결정 #97: 그 방의 코드 입력 창 (걸어가지 않는다)
-  if (n.kind === 'SOON' && API.enabled && !n.mine && !n.joined) act = n.locked ? act : '<span class="muted">열리면 들어갈 수 있어요</span>';
+  if (n.kind === 'SOON') act = alarmBtn(n);
+  if (n.kind === 'CLOSED') act = importAct(n);
+  if (n.locked && n.kind !== 'CLOSED') act = cardBtn('joinWithCode', n.id, '코드 입장', '초대 코드로 입장'); // 결정 #97: 그 방의 코드 입력 창 (걸어가지 않는다)
+  if (n.kind === 'SOON' && API.enabled && !n.mine && !n.joined) act = n.locked ? act : '<span class="muted" title="열리면 들어갈 수 있어요">열리면 입장</span>';
   if (noAct) act = '';
   const tag = n.rtype ? `<span class="badge gray">${n.rtype === 'OWN' ? '각자 읽기' : '같은 책'}</span>` : '';
-  return `<div class="card"><div class="row"><span class="badge ${K[1]}">${K[0]}</span>${tag}${rcUnread(n) ? '<span class="badge">새 글</span>' : ''}${n.mine ? '<span class="badge">내가 연 방</span>' : ''}${n.locked ? '<span class="badge gray">초대 코드 필요</span>' : ''}${n.vis === 'public' && !n.mine ? '<span class="badge gray">누구나</span>' : ''}${hideTitle ? '' : `<b class="grow" style="font-weight:normal">${esc(n.title)}</b>`}</div><div class="muted" style="margin:6px 0 8px">${esc(roomSub(n))}${n.period ? ' · ' + esc(n.period) : ''}</div>${act}</div>`;
+  return actCard(
+    `<span class="badge ${K[1]}">${K[0]}</span>${tag}${rcUnread(n) ? '<span class="badge">새 글</span>' : ''}${n.mine ? '<span class="badge">내가 연 방</span>' : ''}${n.locked ? '<span class="badge gray">초대 코드 필요</span>' : ''}${n.vis === 'public' && !n.mine ? '<span class="badge gray">누구나</span>' : ''}`,
+    hideTitle ? '' : esc(n.title),
+    esc(roomSub(n)) + (n.period ? ' · ' + esc(n.period) : ''),
+    act,
+  );
 }
+// 카드: 왼쪽에 꼬리표 줄, 그 아래 줄을 바꿔 제목, 설명. 버튼(또는 상태 글) 하나는 오른쪽 끝에 둔다
+// (결정 #123, 나중에 읽을 책의 [읽기]와 같은 모양). 오른쪽 자리가 좁아 버튼 글은 짧게 쓰고, 원래 문구는 aria-label·title에 둔다
+function actCard(badges, title, sub, act) {
+  return `<div class="card"><div class="row act-row"><div class="grow"><div class="row wrap act-top">${badges}</div>${title ? `<div class="act-title">${title}</div>` : ''}<div class="muted" style="margin-top:4px">${sub}</div></div>${act ? `<div class="card-act">${act}</div>` : ''}</div></div>`;
+}
+const cardBtn = (act, id, short, full, primary) =>
+  `<button${primary ? ' class="primary"' : ''} data-act="${act}" data-id="${id}" aria-label="${full}" title="${full}">${short}</button>`;
+// 창문·게시판 카드 공용: 예정 방 알림, 끝난 방 가져오기
+const alarmBtn = (n) => (n.alarm ? cardBtn('alarm', n.id, '알림 ✓', '알림 받는 중 · 누르면 끄기') : cardBtn('alarm', n.id, '알림 받기', '열리면 알림 받기'));
+const importAct = (n) =>
+  n.done
+    ? '<span class="muted" title="내 서재로 가져옴">가져옴 ✓</span>'
+    : rcEmpty(n)
+      ? '<span class="muted" title="가져올 대화가 없어요">대화 없음</span>'
+      : cardBtn('import', n.id, '가져오기', '내 서재로 가져오기', true);
 
 // ===== 모닥불 피우기 (공유방 개설) =====
 const RDEF = () => ({

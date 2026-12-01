@@ -265,7 +265,7 @@ function fakeServer() {
           const had = body.isbn && books.find((b) => b.status === 'LATER' && b.isbn === body.isbn);
           return res(201, bookView(had || mkBook(user, { ...body, title, status: 'LATER' })));
         }
-        if (books.some((b) => b.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요' });
+        if (books.some((b) => b.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요' });
         return res(201, bookView(mkBook(user, { ...body, title })));
       }
       // 스탠드 세션 (서버 시각 srv.now()를 기준으로, 3시간 규칙·1분 미만 버림만 흉내 낸다)
@@ -638,7 +638,7 @@ function fakeServer() {
         const sub = m[2] || '';
         if (method === 'POST' && sub === '/start') {
           if (b.status !== 'LATER') return res(409, { error: 'NOT_LATER', message: '나중에 읽을 책만 소파에 올릴 수 있어요' });
-          if (books.some((x) => x.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요' });
+          if (books.some((x) => x.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요' });
           Object.assign(b, { status: 'READING', currentPage: 0, startedAt: new Date(srv.now()).toISOString() });
           return res(200, bookView(b));
         }

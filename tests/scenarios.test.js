@@ -3431,6 +3431,52 @@ test('누구나 모닥불: 게시판에서 동의하고 들어가면 대화창�
   fin(a);
 });
 
+// ---- 모닥불 참여자 실시간 반영: 내가 들어간 뒤 합류한 사람의 캐릭터·인원이 새로고침 없이 바로 보인다 ----
+test('모닥불에 있는 동안 새 참여자가 들어오면 다음 확인(3초)에 인원·명단이 바뀌고, 처음 보는 사람이 말하면 그 자리에서 명단을 다시 받는다', async () => {
+  let room;
+  const { srv, a } = await roomApp((s) => {
+    room = s.seedRoom('alice', { kind: 'OWN', title: '실시간 방', vis: 'PUBLIC' });
+    room.parts[0].agreed = Date.now();
+  });
+  await toVillage(a);
+  const id = a.ev(`S.news.find((x) => x.title === '실시간 방').id`);
+  a.ev(`openV('room:${id}')`);
+  await settle();
+  await settle();
+  assert.equal(a.ev('VIEW'), 'shared');
+  const people = () => a.ev(`S.news.find((x) => x.id === '${id}').people`);
+  assert.equal(people(), 1);
+  // 말없이 들어온 사람: 다음 확인 한 번에 반영 (전에는 확인 3번에 1번)
+  room.parts.push({ uid: srv.users.bob.id, agreed: Date.now(), left: false });
+  a.ev('RC.tick = 0');
+  await a.ev('roomFetch()');
+  await settle();
+  assert.equal(people(), 2, '한 번의 확인으로 인원이 바뀌어요');
+  assert.equal(a.doc.getElementById('rcPeople').textContent, '2');
+  // 들어오자마자 말한 사람: 글과 함께 명단도 바로
+  srv.seed('carol', '다람');
+  room.parts.push({ uid: srv.users.carol.id, agreed: Date.now(), left: false });
+  srv.seedRoomMsg(room, 'carol', '안녕하세요');
+  a.ev('PEOPLE_EVERY = 1000'); // 주기 확인이 아니라 "처음 보는 사람의 글"로 다시 받는지 본다
+  await a.ev('roomFetch()');
+  await settle();
+  assert.match(a.doc.getElementById('rcLog').textContent, /안녕하세요/);
+  assert.equal(people(), 3, '처음 보는 사람이 말하면 명단을 바로 다시 받아요');
+  assert.ok(a.ev(`S.news.find((x) => x.id === '${id}').members.includes('다람')`));
+  fin(a);
+});
+
+test('소파: [포기]를 책장과 같은 [하차]로 부른다 (결정 #124)', () => {
+  const a = load();
+  a.ev(`S.reading={id:7,title:'책',author:'저자',page:3,notes:[]}; openF('sofa')`);
+  assert.equal(a.doc.querySelector('#panel [data-act=drop]').textContent.trim(), '하차');
+  a.click('#panel [data-act=drop]');
+  assert.match(text(a, 'panel'), /하차할까요\?/);
+  assert.equal(a.doc.querySelector('#panel [data-act=doDrop]').textContent.trim(), '하차');
+  assert.doesNotMatch(text(a, 'panel'), /포기/);
+  fin(a);
+});
+
 // ---- 스탠드 "최근 기록"은 서버에서 받는다 (결정 #125) ----
 test('서버 스탠드: 새로고침 뒤에도 최근 기록을 서버에서 받아 "이 책 누적"과 맞게 보인다', async () => {
   const { srv, a } = await bookApp((s) => {

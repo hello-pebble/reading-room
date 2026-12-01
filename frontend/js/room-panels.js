@@ -32,9 +32,9 @@ function sofaPanel() {
   }
   if (panelView.mode === 'drop') {
     return (
-      head('포기할까요?') +
+      head('하차할까요?') +
       `<p>『${esc(r.title)}』${eulReul(r.title)} 소파에서 내려요. 남긴 메모 ${r.notes.length}개는 책장의 ‘하차한 책’에 그대로 보관돼요.</p>
-  <div class="row"><button class="grow" data-act="cancelFinish">계속 읽기</button><button class="grow" data-act="doDrop" style="color:var(--danger)">포기</button></div>`
+  <div class="row"><button class="grow" data-act="cancelFinish">계속 읽기</button><button class="grow" data-act="doDrop" style="color:var(--danger)">하차</button></div>`
     );
   }
   const type = panelView.type || 'MEMO';
@@ -59,7 +59,7 @@ function sofaPanel() {
           .join('')
       : '<p class="muted">아직 남긴 기록이 없어요.</p>'
   }</div>
-  <div class="row foot" style="margin-top:14px"><button data-act="drop">포기</button><button class="primary grow" data-act="finish">완독</button></div>`
+  <div class="row foot" style="margin-top:14px"><button data-act="drop">하차</button><button class="primary grow" data-act="finish">완독</button></div>`
   );
 }
 function noteHTML(n, ix, del) {

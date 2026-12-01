@@ -134,7 +134,7 @@ function roomAction(act, b) {
     const i = S.later.findIndex((x) => x.id === +b.dataset.id);
     if (i < 0) return true; // 나중에 읽을 책을 책장에서 바로 소파에 올린다. 공유방 기록이 따라온다
     if (S.reading) {
-      toast('소파에 이미 읽는 책이 있어요. 먼저 완독하거나 포기해 주세요');
+      toast('소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요');
       return true;
     }
     if (API.enabled) {

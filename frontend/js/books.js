@@ -163,14 +163,17 @@ async function serverAddNote(content, page) {
 async function serverDelNote(i) {
   const rd = S.reading,
     n = rd.notes[i];
-  if (!n || !n.id) return;
+  if (!n || !n.id || BOOK_BUSY.delNote) return; // 휴지통을 또 누르면 무시한다 (광클, 결정 #118)
+  BOOK_BUSY.delNote = true;
   try {
     await API.del('/books/' + rd.id + '/notes/' + n.id);
-    rd.notes.splice(i, 1);
+    rd.notes.splice(rd.notes.indexOf(n), 1); // 지우는 사이 목록이 바뀌어도 그 메모를 뺀다
     save();
     renderPanel();
   } catch (e) {
     toast(e.message);
+  } finally {
+    BOOK_BUSY.delNote = false;
   }
 }
 // 완독·포기: 서버가 먼저 받아들여야 소파에서 책장으로 옮긴다

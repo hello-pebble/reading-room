@@ -3103,3 +3103,123 @@ test('계정 창의 모양: 버튼 줄(.foot)은 마지막에 하나뿐이고 �
   }
   fin(a);
 });
+
+// ---- 릴리스 전 피드백 다듬기: 메모 카드·문구·집 이름·이웃집 머리말·쪽수 칸 ----
+test('메모 카드: 빈 쪽수·날짜 뒤에 가운뎃점이 남지 않고, 삭제는 오른쪽 위 휴지통 아이콘이다', () => {
+  const a = load();
+  a.ev(`S.reading={id:7,title:'책',author:'저자',page:3,notes:[{type:'MEMO',content:'첫 메모'},{type:'QUOTE',content:'문장',page:45}]};openF('sofa')`);
+  const metas = [...a.doc.querySelectorAll('#panel .note .meta span')].map((e) => e.textContent);
+  assert.deepEqual(metas.sort(), ['메모', '인용구 · 45쪽']);
+  const del = a.doc.querySelector('#panel .note > [data-act=delNote]');
+  assert.ok(del, '삭제 버튼은 카드 바로 아래 자식(오른쪽 위 고정)이에요');
+  assert.equal(del.getAttribute('aria-label'), '메모 삭제');
+  assert.ok(del.querySelector('svg'), '글자 대신 휴지통 아이콘');
+  assert.equal(del.textContent.trim(), '');
+  fin(a);
+});
+
+test('집 이름: 닉네임이 "집"으로 끝나면 "의 집"을 또 붙이지 않는다', () => {
+  const a = load();
+  assert.equal(a.ev(`houseName('햄이짱의집')`), '햄이짱의집');
+  assert.equal(a.ev(`houseName('우리집')`), '우리집');
+  assert.equal(a.ev(`houseName('밥')`), '밥의 집');
+  fin(a);
+});
+
+test('이웃집 머리말: 아래 줄이 집 주인이 아니라 내 기록임을 밝힌다', () => {
+  const a = load();
+  assert.doesNotMatch(text(a, 'hdrStats'), /내 기록/, '내 방에서는 그대로');
+  a.ev(`ROOM_L=L;VIEW='village';openV('neighbor:neighbor-0');render()`);
+  assert.equal(a.ev('VIEW'), 'neighbor');
+  assert.match(text(a, 'hdrStats'), /^내 기록 · /);
+  fin(a);
+});
+
+test('모닥불 나가기 안내: 방은 계속 열려 있고 다시 들어올 수 있다고 말한다', () => {
+  const a = load();
+  const room = a.state().news.find((n) => n.kind === 'OPEN' || n.kind === 'LIVE') || a.state().news[0];
+  a.ev(`VIEW='village';openV('room:${room.id}')`);
+  if (a.doc.querySelector('#panel [data-act=rcAgree]')) a.click('#panel [data-act=rcAgree]');
+  assert.equal(a.ev('VIEW'), 'shared');
+  a.click('#campExit');
+  assert.match(text(a, 'panel'), /방은 계속 열려 있고 다시 들어올 수 있어요/);
+  assert.doesNotMatch(text(a, 'panel'), /방에서 나가는 건 아니고/);
+  fin(a);
+});
+
+test('소파 쪽수 칸: 현재 쪽과 전체 쪽수 칸에 각각 이름이 보인다', () => {
+  const a = load();
+  a.ev(`S.reading={id:7,title:'책',author:'저자',page:20,totalPages:640,progress:3,notes:[]};openF('sofa')`);
+  const row = a.doc.getElementById('tp').parentElement.textContent;
+  assert.match(row, /현재/);
+  assert.match(row, /전체/);
+  assert.equal(a.doc.getElementById('pg').getAttribute('aria-label'), '현재 쪽');
+  assert.equal(a.doc.getElementById('tp').getAttribute('aria-label'), '전체 쪽수');
+  fin(a);
+});
+
+// ---- 광클: 같은 동작을 빨리 여러 번 눌러도 한 번만 한다 ----
+test('광클 · 마을 들어가기: 페이드 중에 또 불려도 한 번만 들어가고, 돌아온 방은 방 배치 그대로다', async () => {
+  const a = load();
+  a.ev(`S.onboard=0; enterVillage(); enterVillage(); enterVillage();`);
+  await sleep(350);
+  assert.equal(a.ev('VIEW'), 'village');
+  assert.equal(a.ev('ROOM_L === VIL'), false, '방 배치를 마을 배치로 덮어쓰면 안 돼요');
+  a.ev(`leaveVillage(); leaveVillage();`);
+  await sleep(350);
+  assert.equal(a.ev('VIEW'), 'room');
+  assert.equal(a.ev('L === VIL'), false, '방에 돌아왔는데 마을 배치면 안 돼요');
+  a.ev(`enterVillage()`);
+  await sleep(350);
+  assert.equal(a.ev('VIEW'), 'village', '잠금이 풀려 다시 들어갈 수 있어요');
+  fin(a);
+});
+
+test('광클 · 서버 모드 문: 집 명단을 받는 동안 여러 번 불려도 마을에 한 번만 들어간다', async () => {
+  const { a } = await nbApp();
+  a.ev(`window.__in = 0; enterVillage(() => __in++); enterVillage(() => __in++); enterVillage(() => __in++);`);
+  await sleep(450);
+  assert.equal(a.ev('VIEW'), 'village');
+  assert.equal(a.ev('__in'), 1);
+  assert.equal(a.ev('ROOM_L === VIL'), false);
+  fin(a);
+});
+
+test('광클 · 메모 삭제: 휴지통을 두 번 눌러도 서버에 한 번만 지우고 다른 메모는 남는다', async () => {
+  const { srv, a } = await bookApp((s) => readingSeed(s, { currentPage: 10 }));
+  sofa(a);
+  for (const t of ['첫 메모', '둘째 메모']) {
+    a.ev(`panelView.draft=${JSON.stringify(t)}`);
+    a.click('#panel [data-act=addNote]');
+    await settle();
+  }
+  const btn = a.doc.querySelector('#panel [data-act=delNote]');
+  btn.click();
+  btn.click();
+  await settle();
+  await settle();
+  assert.equal(calls(srv, 'DELETE', /\/notes\/\d+$/).length, 1);
+  assert.equal(a.state().reading.notes.length, 1);
+  assert.equal(srv.users.alice.books[0].notes.length, 1);
+  fin(a);
+});
+
+test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번만 보낸다', async () => {
+  const { srv, a } = await nbApp((s) => s.seedRecommendation('carol', 'alice', '모모'));
+  a.ev(`openF('shelf')`);
+  const ok = a.doc.querySelector('#panel [data-act=giftRead][data-house=me]');
+  ok.click();
+  ok.click();
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/me\/recommendation\/confirm$/).length, 1);
+  assert.deepEqual(a.errors, []);
+  await toVillage(a);
+  await visit(a, houseOf(a, '밥'));
+  a.ev(`openNeighbor('shelf')`);
+  const put = a.doc.querySelector('#panel [data-act=giftPut][data-key=reading]');
+  put.click();
+  put.click();
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/neighbors\/[^/]+\/recommendation$/).length, 1);
+  fin(a);
+});

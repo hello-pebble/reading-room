@@ -374,7 +374,7 @@ function roomPanel(id) {
   if (panelView.exitAsk)
     return (
       head(t, true) +
-      `<div class="card"><b>모닥불에서 나갈까요?</b><p style="margin:6px 0 0">마을로 돌아가요. 방에서 나가는 건 아니고, 대화는 그대로 남아요.</p></div><div class="foot"><div class="row"><button class="grow" data-act="campStay">계속 있기</button><button class="primary grow" data-act="campLeave">마을로 나가기</button></div></div>`
+      `<div class="card"><b>모닥불에서 나갈까요?</b><p style="margin:6px 0 0">마을로 돌아가요. 방은 계속 열려 있고 다시 들어올 수 있어요. 대화도 그대로 남아요.</p></div><div class="foot"><div class="row"><button class="grow" data-act="campStay">계속 있기</button><button class="primary grow" data-act="campLeave">마을로 나가기</button></div></div>`
     );
   const tab = VIEW === 'shared' ? 'chat' : panelView.tab || 'chat'; // 모닥불 장면의 대화창은 항상 대화만 (참여자·방 정보는 별도 모달)
   const state =

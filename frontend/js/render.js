@@ -16,6 +16,7 @@ const mmdd = (ts) => {
 function hdrText(extra) {
   const c = calData();
   return (
+    (VIEW === 'neighbor' ? '내 기록 · ' : '') + // 이웃집에서는 제목이 'OO의 집'이라, 아래 줄이 집 주인 기록으로 읽히지 않게 한다
     (S.user.handle ? '@' + S.user.handle + ' · ' : '') + // 서버 모드에는 핸들이 없다 (결정 #69)
     '읽은 책 ' +
     S.finished.length +
@@ -77,7 +78,7 @@ function render() {
   document.getElementById('newMarkSofa').style.display = VIEW === 'room' && !reading ? 'block' : 'none';
   // header
   document.getElementById('hdrName').textContent = visiting
-    ? neighborNow().name + '의 집'
+    ? houseName(neighborNow().name)
     : VIEW === 'village'
       ? (S.user.nickname || '나') + ' · 마을'
       : VIEW === 'shared'
@@ -124,7 +125,7 @@ const LABEL = {
 function stateLabel(f) {
   if (VIEW === 'neighbor') return f === 'shelf' ? '이웃집 책장 · 추천 책 꽂기' : '마을로 돌아가기';
   if (f && f.startsWith('neighbor:'))
-    return (NEIGHBORS.find((n) => n.id === f.slice(9))?.name || '이웃') + '의 집 방문';
+    return houseName(NEIGHBORS.find((n) => n.id === f.slice(9))?.name || '이웃') + ' 방문';
   if (f === 'sofa') return S.reading ? '소파 · 『' + S.reading.title + '』 읽는 중' : '소파 · 읽을 책 올리기';
   if (f === 'lamp')
     return S.session

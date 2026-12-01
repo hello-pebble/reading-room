@@ -668,7 +668,7 @@ function fakeServer() {
         if (method === 'POST' && (sub === '/finish' || sub === '/drop')) {
           if (b.status !== 'READING') return res(409, { error: 'NOT_READING', message: '읽는 중인 책이 아니에요' });
           b.status = sub === '/finish' ? 'DONE' : 'DROPPED';
-          b.finishedAt = '2026-11-17T03:00:00Z';
+          b.finishedAt = new Date(srv.now()).toISOString(); // 고정 날짜면 달이 바뀐 뒤 '이번 달 완독' 검사가 깨진다
           if (sub === '/finish') { b.rating = body.rating || null; b.oneLineReview = body.oneLineReview || null; }
           return res(200, bookView(b));
         }

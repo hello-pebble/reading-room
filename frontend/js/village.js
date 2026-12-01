@@ -71,16 +71,28 @@ const vilList = () =>
   }));
 // after: 마을 장면이 다 그려진 뒤 부를 함수(친구 창의 [집 방문]이 내 방에서 친구 집으로 갈 때)
 // fresh: 서버 연결 모드에서 방금 친구 목록을 받았다(들어갈 때마다 새로 받아 다른 기기의 수락·삭제도 반영한다)
+// 장면이 바뀌는 중(집 명단 받기·페이드)에 문·버튼을 또 누르면 무시한다. 두 번 들어가면 ROOM_L에 마을 배치가 들어가
+// 방으로 돌아왔을 때 방이 마을 배치가 된다 (광클, 결정 #118)
+let sceneMoving = false;
 function enterVillage(after, fresh) {
-  if (VIEW === 'village') return;
+  if (VIEW === 'village') {
+    if (fresh) sceneMoving = false;
+    return;
+  }
+  if (sceneMoving && !fresh) return;
+  sceneMoving = true;
   if (API.enabled && !fresh) {
-    refreshNeighborHouses().then(() => enterVillage(after, true)); // 마을의 집에 살 사람을 먼저 정한다 (neighbor-server.js)
+    refreshNeighborHouses().then(
+      () => enterVillage(after, true), // 마을의 집에 살 사람을 먼저 정한다 (neighbor-server.js)
+      () => (sceneMoving = false),
+    );
     return;
   }
   closePanel();
   const w = document.getElementById('stageWrap');
   w.classList.add('fading');
   setTimeout(() => {
+    sceneMoving = false; // 아래에서 오류가 나도 잠금이 남지 않게 먼저 푼다(VIEW가 이미 바뀌어 다시 들어오지 않는다)
     ROOM_L = L;
     VIEW = 'village';
     L = VIL;
@@ -104,11 +116,13 @@ function enterVillage(after, fresh) {
   }, 260);
 }
 function leaveVillage() {
-  if (VIEW !== 'village') return;
+  if (VIEW !== 'village' || sceneMoving) return;
+  sceneMoving = true;
   closePanel();
   const w = document.getElementById('stageWrap');
   w.classList.add('fading');
   setTimeout(() => {
+    sceneMoving = false;
     VIEW = 'room';
     L = ROOM_L;
     Object.assign(sim, {

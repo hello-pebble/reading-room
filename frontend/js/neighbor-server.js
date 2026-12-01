@@ -105,7 +105,10 @@ async function visitFriend(pid) {
 }
 
 // 책 꽂기: 서버가 받아들이면(한 집에 하나, 읽는 중·완독만) 아래 칸에 보인다
+let recBusy = false; // 책 꽂기·추천 확인을 또 누르면 무시한다 (광클, 결정 #118)
 async function serverPutRecommendation(n, book) {
+  if (recBusy) return;
+  recBusy = true;
   try {
     const r = await API.post('/neighbors/' + encodeURIComponent(n.pid) + '/recommendation', { bookId: book.id });
     S.recommendations[n.id] = { from: 'me', book: bookFromRec(r.book), at: Date.now() };
@@ -129,6 +132,8 @@ async function serverPutRecommendation(n, book) {
       n.occupied = true; // 그 사이 다른 이웃이 먼저 꽂았다
       renderPanel();
     }
+  } finally {
+    recBusy = false;
   }
 }
 
@@ -148,6 +153,8 @@ async function loadIncomingRecommendation() {
 }
 // 집 주인이 [확인했어요]: 서버가 받아들인 뒤 아래 칸을 비운다
 async function serverConfirmRecommendation() {
+  if (recBusy) return;
+  recBusy = true;
   try {
     await API.post('/me/recommendation/confirm');
     delete S.recommendations.me;
@@ -158,6 +165,8 @@ async function serverConfirmRecommendation() {
   } catch (e) {
     toast(e.message);
     if (e.status === 404) loadIncomingRecommendation(); // 이미 확인된 추천이었다
+  } finally {
+    recBusy = false;
   }
 }
 // 내 방에 있는 동안 이웃이 책을 꽂았는지 가끔 확인한다

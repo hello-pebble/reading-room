@@ -3157,3 +3157,69 @@ test('소파 쪽수 칸: 현재 쪽과 전체 쪽수 칸에 각각 이름이 보
   assert.equal(a.doc.getElementById('tp').getAttribute('aria-label'), '전체 쪽수');
   fin(a);
 });
+
+// ---- 광클: 같은 동작을 빨리 여러 번 눌러도 한 번만 한다 ----
+test('광클 · 마을 들어가기: 페이드 중에 또 불려도 한 번만 들어가고, 돌아온 방은 방 배치 그대로다', async () => {
+  const a = load();
+  a.ev(`S.onboard=0; enterVillage(); enterVillage(); enterVillage();`);
+  await sleep(350);
+  assert.equal(a.ev('VIEW'), 'village');
+  assert.equal(a.ev('ROOM_L === VIL'), false, '방 배치를 마을 배치로 덮어쓰면 안 돼요');
+  a.ev(`leaveVillage(); leaveVillage();`);
+  await sleep(350);
+  assert.equal(a.ev('VIEW'), 'room');
+  assert.equal(a.ev('L === VIL'), false, '방에 돌아왔는데 마을 배치면 안 돼요');
+  a.ev(`enterVillage()`);
+  await sleep(350);
+  assert.equal(a.ev('VIEW'), 'village', '잠금이 풀려 다시 들어갈 수 있어요');
+  fin(a);
+});
+
+test('광클 · 서버 모드 문: 집 명단을 받는 동안 여러 번 불려도 마을에 한 번만 들어간다', async () => {
+  const { a } = await nbApp();
+  a.ev(`window.__in = 0; enterVillage(() => __in++); enterVillage(() => __in++); enterVillage(() => __in++);`);
+  await sleep(450);
+  assert.equal(a.ev('VIEW'), 'village');
+  assert.equal(a.ev('__in'), 1);
+  assert.equal(a.ev('ROOM_L === VIL'), false);
+  fin(a);
+});
+
+test('광클 · 메모 삭제: 휴지통을 두 번 눌러도 서버에 한 번만 지우고 다른 메모는 남는다', async () => {
+  const { srv, a } = await bookApp((s) => readingSeed(s, { currentPage: 10 }));
+  sofa(a);
+  for (const t of ['첫 메모', '둘째 메모']) {
+    a.ev(`panelView.draft=${JSON.stringify(t)}`);
+    a.click('#panel [data-act=addNote]');
+    await settle();
+  }
+  const btn = a.doc.querySelector('#panel [data-act=delNote]');
+  btn.click();
+  btn.click();
+  await settle();
+  await settle();
+  assert.equal(calls(srv, 'DELETE', /\/notes\/\d+$/).length, 1);
+  assert.equal(a.state().reading.notes.length, 1);
+  assert.equal(srv.users.alice.books[0].notes.length, 1);
+  fin(a);
+});
+
+test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번만 보낸다', async () => {
+  const { srv, a } = await nbApp((s) => s.seedRecommendation('carol', 'alice', '모모'));
+  a.ev(`openF('shelf')`);
+  const ok = a.doc.querySelector('#panel [data-act=giftRead][data-house=me]');
+  ok.click();
+  ok.click();
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/me\/recommendation\/confirm$/).length, 1);
+  assert.deepEqual(a.errors, []);
+  await toVillage(a);
+  await visit(a, houseOf(a, '밥'));
+  a.ev(`openNeighbor('shelf')`);
+  const put = a.doc.querySelector('#panel [data-act=giftPut][data-key=reading]');
+  put.click();
+  put.click();
+  await settle();
+  assert.equal(calls(srv, 'POST', /\/neighbors\/[^/]+\/recommendation$/).length, 1);
+  fin(a);
+});

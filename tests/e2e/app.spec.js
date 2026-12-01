@@ -201,7 +201,7 @@ test('공유방: 동의·대화·별도 정보창·마을로 나가기가 이어
   await page.locator('#campModalPanel [data-act=cmClose]').click();
   expect(await page.evaluate('VIEW')).toBe('shared');
   await page.locator('#campExit').click();
-  await page.locator('#panel [data-act=campLeave]').click();
+  await page.locator('#campModalPanel [data-act=campLeave]').click();
   await page.waitForFunction("VIEW==='village'");
   await expect(page.locator('#minimap')).toBeVisible();
   expect(await noHScroll(page)).toBe(true);

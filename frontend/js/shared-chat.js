@@ -337,7 +337,7 @@ function rcInfoHtml(n, split) {
     ['공개 범위', n.vis === 'public' ? '누구나 (초대 코드 없이)' : '초대 코드·링크로만'],
   ];
   let h = `<p class="muted">${state}</p><div class="rkv">${kv.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>`;
-  if (n.kind !== 'CLOSED') h += inviteBlock(n);
+  if (n.kind !== 'CLOSED' && n.vis !== 'public') h += inviteBlock(n); // 누구나 방은 게시판에서 바로 들어오므로 링크·코드가 없다 (결정 #119)
   let a = '',
     tl = '';
   if (n.mine && n.kind !== 'CLOSED')
@@ -371,11 +371,6 @@ function roomPanel(id) {
       `<div class="card"><b>들어가기 전에</b><p style="margin:6px 0 0">이 방의 글은 종료 후 7일 뒤에 사라져요. 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>${rcSpoil(n) ? '<p class="rspoil">📖 아직 읽지 않은 책이에요. 대화에 줄거리나 결말이 나올 수 있어요. 들어가서 내용을 보고 "나중에 읽을 책"에 담을 수도 있어요.</p>' : ''}</div><div class="foot"><div class="row"><button class="grow" data-act="rcNo">취소</button><button class="primary grow" data-act="rcAgree" data-id="${n.id}">동의하고 들어가기</button></div></div>`
     );
   } // RC-03
-  if (panelView.exitAsk)
-    return (
-      head(t, true) +
-      `<div class="card"><b>모닥불에서 나갈까요?</b><p style="margin:6px 0 0">마을로 돌아가요. 방은 계속 열려 있고 다시 들어올 수 있어요. 대화도 그대로 남아요.</p></div><div class="foot"><div class="row"><button class="grow" data-act="campStay">계속 있기</button><button class="primary grow" data-act="campLeave">마을로 나가기</button></div></div>`
-    );
   const tab = VIEW === 'shared' ? 'chat' : panelView.tab || 'chat'; // 모닥불 장면의 대화창은 항상 대화만 (참여자·방 정보는 별도 모달)
   const state =
     n.kind === 'CLOSED' ? '종료 · D-' + roomLeft(n) : n.closesAt ? clockEnd(n.closesAt) + ' 종료' : '진행 중';

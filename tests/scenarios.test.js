@@ -3223,3 +3223,18 @@ test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번
   assert.equal(calls(srv, 'POST', /\/neighbors\/[^/]+\/recommendation$/).length, 1);
   fin(a);
 });
+
+test('나중에 읽을 책 상세: [읽기] 버튼이 책 줄 오른쪽에 함께 있고, 저자가 없어도 앞에 "·"가 남지 않는다 (결정 #122)', () => {
+  const a = load();
+  a.ev(`S.reading=null; S.later=[{id:41,title:'작별하지 않는다',author:'',cover:'',isbn:'',addedAt:'2026.12.1',notes:[],rooms:[]}]; openF('shelf'); panelView={list:'later',book:41}; renderPanel()`);
+  const btn = a.doc.querySelector('#panel [data-act=laterToSofa]');
+  assert.ok(btn);
+  assert.equal(btn.textContent.trim(), '읽기');
+  assert.ok(btn.closest('.row') && btn.closest('.row').textContent.includes('작별하지 않는다'), '책 제목과 같은 줄에 있어요');
+  assert.doesNotMatch(text(a, 'panel'), /소파에 올리기/);
+  const sub = a.doc.querySelector('#panel .row .muted').textContent;
+  assert.equal(sub, '나중에 읽을 책');
+  btn.click();
+  assert.equal(a.state().reading.title, '작별하지 않는다', '누르면 소파에 올라가요');
+  fin(a);
+});

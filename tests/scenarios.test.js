@@ -3238,3 +3238,18 @@ test('나중에 읽을 책 상세: [읽기] 버튼이 책 줄 오른쪽에 함�
   assert.equal(a.state().reading.title, '작별하지 않는다', '누르면 소파에 올라가요');
   fin(a);
 });
+
+test('나중에 읽을 책 상세: 가져온 공유방 기록이 없으면 [공유방 0] 탭을 숨기고, 있으면 [공유방 N]을 보인다 (결정 #122)', () => {
+  const a = load();
+  const open = (rooms) => {
+    a.ev(`S.later=[{id:42,title:'모모',author:'엔데',cover:'',isbn:'',addedAt:'2026.12.1',notes:[],rooms:${JSON.stringify(rooms)}}]; openF('shelf'); panelView={list:'later',book:42}; renderPanel()`);
+    return text(a, 'panel');
+  };
+  const none = open([]);
+  assert.doesNotMatch(none, /공유방 0|익명으로 보관/);
+  assert.equal(a.doc.querySelector('#panel .tabs'), null, '탭 줄이 없어요');
+  const some = open([{ title: '모모 같이 읽기', period: '11.01 ~ 11.08', messages: [{ who: '참여자 A', text: '좋았어요' }] }]);
+  assert.match(some, /공유방 1/);
+  assert.match(some, /좋았어요/);
+  fin(a);
+});

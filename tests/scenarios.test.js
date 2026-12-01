@@ -3223,3 +3223,15 @@ test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번
   assert.equal(calls(srv, 'POST', /\/neighbors\/[^/]+\/recommendation$/).length, 1);
   fin(a);
 });
+
+test('누구나 모닥불의 방 정보에는 초대 링크·코드가 없고, 초대 방에는 그대로 있다 (결정 #119)', () => {
+  const a = load();
+  const html = (vis) => a.ev(`rcInfoHtml({...S.news.find((n) => n.kind === 'OPEN'), vis: '${vis}', inviteCode: 'ABCD2345'})`);
+  const pub = html('public');
+  assert.match(pub, /누구나 \(초대 코드 없이\)/);
+  assert.doesNotMatch(pub, /초대 링크|초대 코드 <b|코드 복사|data-act="copyLink"/);
+  const inv = html('invite');
+  assert.match(inv, /초대 링크/);
+  assert.match(inv, /ABCD2345/);
+  fin(a);
+});

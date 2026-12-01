@@ -337,7 +337,7 @@ function rcInfoHtml(n, split) {
     ['공개 범위', n.vis === 'public' ? '누구나 (초대 코드 없이)' : '초대 코드·링크로만'],
   ];
   let h = `<p class="muted">${state}</p><div class="rkv">${kv.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div>`;
-  if (n.kind !== 'CLOSED') h += inviteBlock(n);
+  if (n.kind !== 'CLOSED' && n.vis !== 'public') h += inviteBlock(n); // 누구나 방은 게시판에서 바로 들어오므로 링크·코드가 없다 (결정 #119)
   let a = '',
     tl = '';
   if (n.mine && n.kind !== 'CLOSED')

@@ -3408,3 +3408,25 @@ test('책장: "포기한 책"을 "하차한 책"으로 부른다 (결정 #123)',
   assert.match(a.doc.querySelector('#panel .row .muted').textContent, /엔데 · 하차/);
   fin(a);
 });
+
+// ---- 누구나 방에 게시판에서 들어간 뒤 대화창이 닫혀 갇히던 문제 (운영 시험에서 발견) ----
+test('누구나 모닥불: 게시판에서 동의하고 들어가면 대화창이 열려 있고, [← 마을로]로 나갈 수 있다', async () => {
+  const { a } = await roomApp((s) => {
+    s.seedRoom('bob', { title: '누구나 오세요', code: 'OPEN2345', vis: 'PUBLIC' });
+  });
+  await toVillage(a);
+  const pub = newsOf(a).find((x) => x.title === '누구나 오세요');
+  assert.doesNotMatch(a.ev(`roomCard(S.news.find((n) => n.id === '${pub.id}'))`), /class="muted" style="margin-top:4px"> · /, '설명이 "·"로 시작하지 않는다');
+  a.ev(`openV('room:${pub.id}')`);
+  a.click('#panel [data-act=rcAgree]');
+  await settle();
+  await settle();
+  assert.equal(a.ev('VIEW'), 'shared');
+  assert.ok(a.ev('panelOpen'), '대화창이 열려 있어요');
+  assert.ok(a.doc.getElementById('rc'), '글 입력칸이 있어요');
+  a.click('#campExit');
+  assert.ok(a.doc.getElementById('campModal').classList.contains('open'), '나가기 확인이 떠요');
+  a.click('#campModalPanel [data-act=campLeave]');
+  assert.equal(a.ev('VIEW'), 'village', '마을로 나가요');
+  fin(a);
+});

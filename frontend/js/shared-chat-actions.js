@@ -35,7 +35,7 @@ function rcAct(act, b) {
     return true;
   }
   if (act === 'campStay') {
-    panelView.exitAsk = false;
+    panelView.sheet = null; // 나가기 확인 모달만 닫는다 (결정 #120)
     renderPanel();
     return true;
   }

@@ -136,7 +136,7 @@ test('분리된 마을·공유방: 개설 입력, 동의, Enter 전송, 장면 �
   a.click('#campModalPanel [data-act=cmClose]');
   assert.equal(a.ev('VIEW'), 'shared');
   a.click('#campExit');
-  a.click('#panel [data-act=campLeave]');
+  a.click('#campModalPanel [data-act=campLeave]');
   assert.equal(a.ev('VIEW'), 'village');
   const restored = load({ state: a.state() });
   restored.ev(`VIEW='village';openV('room:${room.id}')`);
@@ -3142,8 +3142,8 @@ test('모닥불 나가기 안내: 방은 계속 열려 있고 다시 들어올 �
   if (a.doc.querySelector('#panel [data-act=rcAgree]')) a.click('#panel [data-act=rcAgree]');
   assert.equal(a.ev('VIEW'), 'shared');
   a.click('#campExit');
-  assert.match(text(a, 'panel'), /방은 계속 열려 있고 다시 들어올 수 있어요/);
-  assert.doesNotMatch(text(a, 'panel'), /방에서 나가는 건 아니고/);
+  assert.match(text(a, 'campModalPanel'), /방은 계속 열려 있고 다시 들어올 수 있어요/);
+  assert.doesNotMatch(text(a, 'campModalPanel'), /방에서 나가는 건 아니고/);
   fin(a);
 });
 
@@ -3221,6 +3221,76 @@ test('광클 · 책 꽂기와 추천 확인: 두 번 눌러도 서버에 한 번
   put.click();
   await settle();
   assert.equal(calls(srv, 'POST', /\/neighbors\/[^/]+\/recommendation$/).length, 1);
+  fin(a);
+});
+
+test('누구나 모닥불의 방 정보에는 초대 링크·코드가 없고, 초대 방에는 그대로 있다 (결정 #119)', () => {
+  const a = load();
+  const html = (vis) => a.ev(`rcInfoHtml({...S.news.find((n) => n.kind === 'OPEN'), vis: '${vis}', inviteCode: 'ABCD2345'})`);
+  const pub = html('public');
+  assert.match(pub, /누구나 \(초대 코드 없이\)/);
+  assert.doesNotMatch(pub, /초대 링크|초대 코드 <b|코드 복사|data-act="copyLink"/);
+  const inv = html('invite');
+  assert.match(inv, /초대 링크/);
+  assert.match(inv, /ABCD2345/);
+  fin(a);
+});
+
+// 체험판의 테스트 도구는 화면 시계·가짜 상태만 바꾼다. 실서버(서버 연결 모드)에는 하나도 보이면 안 된다
+test('테스트 도구: 스탠드·개방 시각·모닥불 방 정보·데모 초기화는 체험판에만 있고 서버 연결 모드에는 없다', async () => {
+  const tools = (a) => {
+    const r = {};
+    a.ev(`S.onboard=0; if(!S.reading) S.reading={id:7,title:'책',author:'저자',notes:[],page:0}; openF('lamp')`);
+    if (!a.ev('S.session')) a.click('#panel [data-act=startTimer]'); // 켜져 있어야 시간 앞당기기가 보인다
+    r.lamp = !!a.doc.querySelector('#panel [data-act=ff]');
+    a.ev(`closePanel(); openF('window')`);
+    r.openNow = !!a.doc.querySelector('#panel [data-act=openNow]');
+    const open = a.ev(`(S.news.find((n) => n.kind === 'OPEN' && (n.mine || n.agreed)) || {}).id`);
+    r.camp = /테스트 도구/.test(a.ev(`rcInfoHtml(S.news.find((n) => n.id === '${open}'))`));
+    r.reset = a.doc.getElementById('resetBtn').style.display !== 'none';
+    a.ev('closePanel()');
+    return r;
+  };
+  const proto = load();
+  proto.ev(`S.news.push({id:'soon1',kind:'SOON',title:'예정',book:'책',opensAt:Date.now()+36e5,max:4,messages:[]});
+    const o=S.news.find((n)=>n.kind==='OPEN'); o.mine=true; o.agreed=true;`);
+  assert.deepEqual(tools(proto), { lamp: true, openNow: true, camp: true, reset: true }, '체험판에는 네 곳 모두 있어요');
+  fin(proto);
+
+  const { a } = await roomApp((s) => {
+    readingSeed(s);
+    s.seedSession('alice', { startedAt: s.now() - 10 * MIN });
+    s.seedRoom('alice', { title: '열린 내 방' });
+    s.seedRoom('alice', { title: '예정 방', openAt: Date.now() + 5 * HR });
+  });
+  assert.ok(a.ev(`S.session && S.news.some((n) => n.kind === 'OPEN' && n.mine) && S.news.some((n) => n.kind === 'SOON')`), '서버에도 같은 조건(켜진 스탠드·열린 내 방·예정 방)이 있어요');
+  assert.deepEqual(tools(a), { lamp: false, openNow: false, camp: false, reset: false }, '실서버에는 하나도 없어요');
+  fin(a);
+});
+
+test('모닥불 나가기 확인은 대화창이 아니라 가운데 모달로 뜬다: [계속 있기]는 닫고, [마을로 나가기]는 마을로 (결정 #120)', () => {
+  const a = load();
+  const room = a.state().news.find((n) => n.kind === 'OPEN');
+  a.ev(`VIEW='village';openV('room:${room.id}')`);
+  if (a.doc.querySelector('#panel [data-act=rcAgree]')) a.click('#panel [data-act=rcAgree]');
+  assert.equal(a.ev('VIEW'), 'shared');
+  const modal = a.doc.getElementById('campModal');
+  a.click('#campExit');
+  assert.ok(modal.classList.contains('open'), '가운데 모달이 열려요');
+  assert.match(text(a, 'campModalPanel'), /모닥불에서 나갈까요\?/);
+  assert.doesNotMatch(text(a, 'panel'), /모닥불에서 나갈까요/, '대화창에는 확인이 없어요');
+  assert.ok(a.doc.querySelector('#campModalPanel [data-act=campStay]') && a.doc.querySelector('#campModalPanel [data-act=campLeave]'));
+  a.click('#campModalPanel [data-act=campStay]');
+  assert.equal(modal.classList.contains('open'), false, '[계속 있기]는 모달만 닫아요');
+  assert.equal(a.ev('VIEW'), 'shared');
+  a.doc.dispatchEvent(new a.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.match(text(a, 'campModalPanel'), /모닥불에서 나갈까요\?/, 'Esc로도 같은 모달이 떠요');
+  a.doc.dispatchEvent(new a.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(modal.classList.contains('open'), false, 'Esc를 한 번 더 누르면 모달만 닫혀요');
+  a.click('#campExit');
+  a.click('#campModalPanel [data-act=campLeave]');
+  assert.equal(a.ev('VIEW'), 'village');
+  assert.equal(modal.classList.contains('open'), false);
   fin(a);
 });
 

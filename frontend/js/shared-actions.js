@@ -289,7 +289,6 @@ function bindSharedRoomEvents() {
     if (!b || VIEW !== 'shared') return;
     panelView.sheet = panelView.sheet === b.dataset.camp ? null : b.dataset.camp;
     panelView.leaveAsk = false;
-    panelView.exitAsk = false;
     renderPanel();
   });
   document.getElementById('campModal').addEventListener('click', (e) => {

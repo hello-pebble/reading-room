@@ -283,6 +283,9 @@ function fakeServer() {
         if (b && b.memo) { s.memo = b.memo; bk.notes.push({ id: ++seq, bookId: bk.id, type: 'MEMO', content: b.memo, page: null, createdAt: iso(end) }); }
         return res(200, sv(s));
       };
+      // 책별 최근 기록 (결정 #125): 끝난 것(DONE)만 최근에 끝난 것부터
+      if (method === 'GET' && (m = path.match(/^\/sessions\?bookId=(\d+)(?:&limit=(\d+))?$/)))
+        return res(200, ss.filter((s) => s.status === 'DONE' && s.bookId === +m[1]).sort((x, y) => y.endedAt - x.endedAt || y.id - x.id).slice(0, +(m[2] || 5)).map(sv));
       if (method === 'GET' && path === '/sessions/current') { const s = live(); return res(200, { session: s ? sv(s) : null, serverNow: iso(srv.now()) }); }
       if (method === 'GET' && path === '/me/reading-time') {
         const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });

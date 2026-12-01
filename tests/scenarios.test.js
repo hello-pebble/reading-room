@@ -3476,3 +3476,21 @@ test('소파: [포기]를 책장과 같은 [하차]로 부른다 (결정 #124)',
   assert.doesNotMatch(text(a, 'panel'), /포기/);
   fin(a);
 });
+
+// ---- 스탠드 "최근 기록"은 서버에서 받는다 (결정 #125) ----
+test('서버 스탠드: 새로고침 뒤에도 최근 기록을 서버에서 받아 "이 책 누적"과 맞게 보인다', async () => {
+  const { srv, a } = await bookApp((s) => {
+    readingSeed(s);
+    const t = s.now() - 2 * 86400000;
+    s.seedSession('alice', { status: 'DONE', source: 'TIMER', startedAt: t, endedAt: t + 25 * MIN, endedBy: 'USER' });
+  });
+  assert.equal(a.state().sessions.length, 0, '화면에는 끝낸 기록이 없다(새로고침한 상태)');
+  lamp(a);
+  await settle();
+  await settle();
+  const t = text(a, 'panel');
+  assert.equal(calls(srv, 'GET', /^\/sessions\?bookId=\d+&limit=5$/).length, 1);
+  assert.doesNotMatch(t, /아직 기록이 없어요/);
+  assert.match(t, /최근 기록[\s\S]*25분/);
+  fin(a);
+});

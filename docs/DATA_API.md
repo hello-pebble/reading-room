@@ -145,6 +145,7 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
+| GET | `/sessions?bookId={책 번호}&limit=5` | **구현(결정 #125)**: 그 책의 내 기록 중 끝난 것(`DONE`)만 최근에 끝난 것부터 `limit`개(기본 5, 1~50) `[SessionResponse]`. 버려진 기록(`DISCARDED`, 1분 미만)·켜져 있는 스탠드는 없다. 남의 책 번호면 빈 목록. `bookId`가 없으면 400 `BAD_BOOK`, `limit`이 범위 밖이면 400 `BAD_LIMIT`. 스탠드 창의 "최근 기록"이 쓴다(새로고침·다른 기기에서도 같은 기록) |
 | GET | `/sessions/current` | 접속·화면 복귀 시 호출. `{session, serverNow}` 반환 → 클라이언트가 시계 차이 보정 |
 | POST | `/sessions/start` | 이미 `RUNNING`이 있으면 409 + 기존 세션 |
 | POST | `/sessions/{id}/stop` | end_page, memo. 서버에서 `ended_at = now()`. 1분 미만은 `DISCARDED`. 이미 `DONE`이면 200 (멱등) |

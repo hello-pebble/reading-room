@@ -122,16 +122,13 @@ function lampPanel() {
    <label for="mm">읽은 시간 (분)</label><input id="mm" type="number" min="1" max="600" placeholder="30"><div class="err" id="mmE"></div>
    <div class="row foot" style="margin-top:12px"><button data-act="back2">뒤로</button><button class="primary grow" data-act="manualSave">기록하기</button></div>`
     );
-  const recent = S.sessions
-    .filter((x) => x.bookId === r.id)
-    .sort((p, q) => q.startedAt - p.startedAt)
-    .slice(0, 5);
+  const recent = recentSessions(r.id); // 서버 연결 모드는 서버의 기록, null이면 받는 중 (sessions.js, 결정 #125)
   return (
     head('스탠드 · 꺼짐') +
     `<div class="card"><b>『${esc(r.title)}』</b><div class="muted" style="margin-top:4px">이 책 누적 ${bookMin}분 · 오늘 ${todayMin()}분</div></div>
   <button class="primary" style="width:100%" data-act="startTimer">스탠드 켜고 읽기 시작</button>
   <button style="width:100%;margin-top:6px" data-act="manual">밖에서 읽었어요 · 직접 기록</button>
-  <label>최근 기록</label>${recent.length ? recent.map((x) => `<div class="row" style="font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)"><span class="grow">${fmtDay(x.startedAt)} ${x.source === 'MANUAL' ? '직접 기록' : fmtClock(x.startedAt) + ' ~ ' + fmtClock(x.endedAt)}</span><b style="font-weight:normal">${x.minutes}분</b></div>`).join('') : '<p class="muted">아직 기록이 없어요.</p>'}`
+  <label>최근 기록</label>${recent === null ? `<p class="muted">${SES.recentErr ? '기록을 불러오지 못했어요.' : '기록을 불러오는 중이에요.'}</p>` : recent.length ? recent.map((x) => `<div class="row" style="font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)"><span class="grow">${fmtDay(x.startedAt)} ${x.source === 'MANUAL' ? '직접 기록' : fmtClock(x.startedAt) + ' ~ ' + fmtClock(x.endedAt)}</span><b style="font-weight:normal">${x.minutes}분</b></div>`).join('') : '<p class="muted">아직 기록이 없어요.</p>'}`
   );
 }
 function shelfPanel() {

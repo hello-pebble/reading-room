@@ -230,6 +230,13 @@ public class SessionService {
                 new AlreadyRunningResponse("ALREADY_RUNNING", "이미 스탠드가 켜져 있어요", view(existing), clock.instant()));
     }
 
+    /** 책별 최근 기록: 내 기록 중 끝난 것(DONE)만, 최근에 끝난 것부터 limit개 (결정 #125). 남의 책 번호면 빈 목록 */
+    public List<SessionResponse> recent(long userId, Long bookId, int limit) {
+        if (bookId == null) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_BOOK", "책 번호(bookId)를 적어 주세요");
+        if (limit < 1 || limit > 50) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_LIMIT", "limit은 1~50이에요");
+        return sessionRepository.recentDone(userId, bookId, limit).map(this::view);
+    }
+
     public SessionResponse view(Record r) {
         OffsetDateTime start = r.get("started_at", OffsetDateTime.class), end = r.get("ended_at", OffsetDateTime.class);
         return new SessionResponse(r.get("id", Long.class), r.get("book_id", Long.class), r.get("status", String.class),

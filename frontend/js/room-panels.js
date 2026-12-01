@@ -42,7 +42,7 @@ function sofaPanel() {
     head('소파 · 읽는 중') +
     `<div class="card"><div class="row">${bthumb(r)}<div class="grow"><b>『${esc(r.title)}』</b><div class="muted">${esc(r.author)} · ${shortDate(r.startedAt)}부터</div></div></div>
   <label for="pg" style="margin-top:12px">어디까지 읽었나요?</label>
-  <div class="row"><input id="pg" type="number" min="0" inputmode="numeric" placeholder="현재 쪽" value="${r.page == null ? '' : r.page}" style="width:96px"><span class="muted">/</span><input id="tp" type="number" min="1" inputmode="numeric" placeholder="전체 쪽" value="${r.totalPages || ''}" style="width:96px"><span class="muted">쪽</span><b id="pv" class="grow" style="font-weight:normal;font-size:24px;text-align:right">${r.totalPages ? r.progress + '%' : ''}</b></div>
+  <div class="row pgRow"><span class="muted">현재</span><input id="pg" type="number" min="0" inputmode="numeric" placeholder="현재 쪽" aria-label="현재 쪽" value="${r.page == null ? '' : r.page}"><span class="muted">/ 전체</span><input id="tp" type="number" min="1" inputmode="numeric" placeholder="전체 쪽" aria-label="전체 쪽수" value="${r.totalPages || ''}"><span class="muted">쪽</span><b id="pv" class="grow" style="font-weight:normal;font-size:24px;text-align:right">${r.totalPages ? r.progress + '%' : ''}</b></div>
   <div class="progress" style="margin:8px 0 4px"><i style="width:${r.progress || 0}%"></i></div>
   <div class="muted" id="pgHint">${pgHint(r)}</div></div>
   <label>오늘 읽은 부분 남기기</label>
@@ -63,7 +63,9 @@ function sofaPanel() {
   );
 }
 function noteHTML(n, ix, del) {
-  return `<div class="note ${n.type === 'QUOTE' ? 'q' : ''}">${n.type === 'QUOTE' ? '“' + esc(n.content) + '”' : esc(n.content)}<div class="meta"><span>${n.type === 'QUOTE' ? '인용구' : '메모'}${n.page ? ' · ' + n.page + '쪽' : ''} · ${shortDate(n.at)}</span>${del ? `<button class="ghost" style="padding:0 4px;font-size:12px" data-act="delNote" data-i="${ix}">삭제</button>` : ''}</div></div>`;
+  // 쪽수·날짜는 있는 것만 '·'로 잇는다. 삭제는 카드 오른쪽 위의 휴지통 아이콘(카드 높이가 바뀌지 않게)
+  const meta = [n.type === 'QUOTE' ? '인용구' : '메모', n.page ? n.page + '쪽' : '', shortDate(n.at)].filter(Boolean).join(' · ');
+  return `<div class="note ${n.type === 'QUOTE' ? 'q' : ''}${del ? ' del' : ''}">${del ? `<button class="ghost noteDel" data-act="delNote" data-i="${ix}" aria-label="메모 삭제" title="메모 삭제"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>` : ''}${n.type === 'QUOTE' ? '“' + esc(n.content) + '”' : esc(n.content)}<div class="meta"><span>${meta}</span></div></div>`;
 }
 function lampPanel() {
   const r = S.reading,
@@ -99,7 +101,7 @@ function lampPanel() {
       return (
         head('읽기 끝') +
         `<div class="card"><div class="muted">이번에 읽은 시간</div><div style="font-size:28px">${fmtHMS(elapsed())}</div><div class="muted">${fmtClock(ses.startedAt)} ~ 지금 · 『${esc(r.title)}』</div></div>
-   <label for="sp">어디까지 읽었나요?</label><div class="row"><input type="number" id="sp" min="0" inputmode="numeric" placeholder="현재 쪽" value="${r.page == null ? '' : r.page}" style="width:110px">${r.totalPages ? `<span class="muted">/ ${r.totalPages}쪽</span>` : `<input type="number" id="stp" min="1" inputmode="numeric" placeholder="전체 쪽" style="width:110px">`}<b id="spv" class="grow" style="font-weight:normal;font-size:22px;text-align:right">${r.totalPages ? r.progress + '%' : ''}</b></div>
+   <label for="sp">어디까지 읽었나요?</label><div class="row pgRow"><input type="number" id="sp" min="0" inputmode="numeric" placeholder="현재 쪽" aria-label="현재 쪽" value="${r.page == null ? '' : r.page}">${r.totalPages ? `<span class="muted">/ ${r.totalPages}쪽</span>` : `<span class="muted">/ 전체</span><input type="number" id="stp" min="1" inputmode="numeric" placeholder="전체 쪽" aria-label="전체 쪽수">`}<b id="spv" class="grow" style="font-weight:normal;font-size:22px;text-align:right">${r.totalPages ? r.progress + '%' : ''}</b></div>
    <label for="sm">한 줄 메모 (선택)</label><input id="sm" placeholder="오늘 읽은 부분에서 남기고 싶은 것" value="${esc(v.memo || '')}">
    <div class="row foot" style="margin-top:14px"><button data-act="back2">계속 읽기</button><button class="primary grow" data-act="stopSave">끄고 저장</button></div>`
       );

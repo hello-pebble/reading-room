@@ -1309,7 +1309,7 @@ function createScene() {
       house('neighbor:' + n.id, ...n.house, false);
       const [x, z, w, d, h] = n.house;
       addLabel(
-        API.enabled && !n.pid ? esc(NB_EMPTY) : esc(n.name) + '의 집', // 서버 연결 모드에서 사는 사람이 없는 집은 "빈 집"
+        API.enabled && !n.pid ? esc(NB_EMPTY) : esc(houseName(n.name)), // 서버 연결 모드에서 사는 사람이 없는 집은 "빈 집"
         x + w / 2,
         h * 1.7 + 0.35,
         z + d / 2,

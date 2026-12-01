@@ -3103,3 +3103,57 @@ test('계정 창의 모양: 버튼 줄(.foot)은 마지막에 하나뿐이고 �
   }
   fin(a);
 });
+
+// ---- 릴리스 전 피드백 다듬기: 메모 카드·문구·집 이름·이웃집 머리말·쪽수 칸 ----
+test('메모 카드: 빈 쪽수·날짜 뒤에 가운뎃점이 남지 않고, 삭제는 오른쪽 위 휴지통 아이콘이다', () => {
+  const a = load();
+  a.ev(`S.reading={id:7,title:'책',author:'저자',page:3,notes:[{type:'MEMO',content:'첫 메모'},{type:'QUOTE',content:'문장',page:45}]};openF('sofa')`);
+  const metas = [...a.doc.querySelectorAll('#panel .note .meta span')].map((e) => e.textContent);
+  assert.deepEqual(metas.sort(), ['메모', '인용구 · 45쪽']);
+  const del = a.doc.querySelector('#panel .note > [data-act=delNote]');
+  assert.ok(del, '삭제 버튼은 카드 바로 아래 자식(오른쪽 위 고정)이에요');
+  assert.equal(del.getAttribute('aria-label'), '메모 삭제');
+  assert.ok(del.querySelector('svg'), '글자 대신 휴지통 아이콘');
+  assert.equal(del.textContent.trim(), '');
+  fin(a);
+});
+
+test('집 이름: 닉네임이 "집"으로 끝나면 "의 집"을 또 붙이지 않는다', () => {
+  const a = load();
+  assert.equal(a.ev(`houseName('햄이짱의집')`), '햄이짱의집');
+  assert.equal(a.ev(`houseName('우리집')`), '우리집');
+  assert.equal(a.ev(`houseName('밥')`), '밥의 집');
+  fin(a);
+});
+
+test('이웃집 머리말: 아래 줄이 집 주인이 아니라 내 기록임을 밝힌다', () => {
+  const a = load();
+  assert.doesNotMatch(text(a, 'hdrStats'), /내 기록/, '내 방에서는 그대로');
+  a.ev(`ROOM_L=L;VIEW='village';openV('neighbor:neighbor-0');render()`);
+  assert.equal(a.ev('VIEW'), 'neighbor');
+  assert.match(text(a, 'hdrStats'), /^내 기록 · /);
+  fin(a);
+});
+
+test('모닥불 나가기 안내: 방은 계속 열려 있고 다시 들어올 수 있다고 말한다', () => {
+  const a = load();
+  const room = a.state().news.find((n) => n.kind === 'OPEN' || n.kind === 'LIVE') || a.state().news[0];
+  a.ev(`VIEW='village';openV('room:${room.id}')`);
+  if (a.doc.querySelector('#panel [data-act=rcAgree]')) a.click('#panel [data-act=rcAgree]');
+  assert.equal(a.ev('VIEW'), 'shared');
+  a.click('#campExit');
+  assert.match(text(a, 'panel'), /방은 계속 열려 있고 다시 들어올 수 있어요/);
+  assert.doesNotMatch(text(a, 'panel'), /방에서 나가는 건 아니고/);
+  fin(a);
+});
+
+test('소파 쪽수 칸: 현재 쪽과 전체 쪽수 칸에 각각 이름이 보인다', () => {
+  const a = load();
+  a.ev(`S.reading={id:7,title:'책',author:'저자',page:20,totalPages:640,progress:3,notes:[]};openF('sofa')`);
+  const row = a.doc.getElementById('tp').parentElement.textContent;
+  assert.match(row, /현재/);
+  assert.match(row, /전체/);
+  assert.equal(a.doc.getElementById('pg').getAttribute('aria-label'), '현재 쪽');
+  assert.equal(a.doc.getElementById('tp').getAttribute('aria-label'), '전체 쪽수');
+  fin(a);
+});

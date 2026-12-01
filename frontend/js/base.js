@@ -40,6 +40,8 @@ function eulReul(title) {
   if (/\d/.test(c)) return '013678'.includes(c) ? '을' : '를';
   return '을(를)';
 }
+// 닉네임이 '햄이짱의집'처럼 '집'으로 끝나면 '의 집'을 또 붙이지 않는다
+const houseName = (n) => (/집$/.test(n) ? n : n + '의 집');
 const today = () => ymd(); // 메모·인용구 날짜와 읽기 시작일도 연도를 포함한 한국 시간 날짜로 저장한다 (결정 #41, 열린 결정 Q ①)
 // 화면에는 올해는 '11.05', 다른 해는 '2025.11.05'로 보여준다
 const shortDate = (s) => {

@@ -50,6 +50,7 @@
 | 저장 | `state.js` | `save`, `defaultState` |
 | 공통 창(모달) 열고 닫기·버튼 연결 | `panel.js` | `renderPanel`, `onPanelClick` |
 | 시작 순서·알림·채팅 도배 방지 | `app.js` | `bind*` 호출, `fireDue`, `chatGate` |
+| 서버 푸시 받기(알림 구독·알림 눌러 창 열기) | `push.js`, 사이트 루트 `sw.js` | `ensurePush`, `dropPush`, `pushOpenFromHash`, 서비스 워커의 `push`·`notificationclick` (결정 #126) |
 
 예: 메모 배경색을 바꾸려면 `room.css`에서 `.note`의 `background`를 수정한다. 모든 버튼 색을 바꾸려면 `common.css`의 `button` 또는 `button.primary`를 수정한다.
 

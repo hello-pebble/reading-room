@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import kr.readingroom.app.room.RoomOpenNotifier;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** 내 서재로 가져오기와 책의 공유방 탭 (기준 시각 2026-11-17T03:00:00Z). 방은 API로 열어 규칙이 그대로 지켜진다. */
 class RoomImportTest extends ApiTestBase {
@@ -58,6 +60,48 @@ class RoomImportTest extends ApiTestBase {
     void end(long owner, Room r) throws Exception {
         clock.advance(Duration.ofSeconds(1));
         mvc.perform(POST(owner, "/rooms/" + r.id() + "/close", Map.of())).andExpect(status().isOk());
+    }
+
+    @Autowired RoomOpenNotifier notifier;
+
+    /** 가져오기 마감 D-1: 종료 후 6일째, 아직 안 가져온 동의한 참여자에게만 한 번 */
+    @Test
+    void expiryPushGoesOnceToParticipantsWhoCanStillImport() throws Exception {
+        long a = newUser("alice"), b = newUser("bobby"), c = newUser("carol"), d = newUser("daisy"), e = newUser("emily");
+        Room r = roomWith(m("kind", "OWN"), a, noBook(b, c, d));
+        mvc.perform(POST(e, "/rooms/join", m("code", r.code()))).andExpect(status().isCreated());   // e는 보관 동의를 안 했다
+        mvc.perform(DELETE(d, "/rooms/" + r.id() + "/participants/me")).andExpect(status().isNoContent());   // d는 나갔다
+        Room empty = roomWith(m("kind", "OWN"), a, noBook());                                          // 대화가 없는 방은 가져올 것이 없다
+        say(b, r, "밥의 글", null);
+        end(a, r);
+        end(a, empty);
+        for (long u : new long[] {a, b, c, d, e}) mvc.perform(POST(u, "/me/push-subscription", m("endpoint", "https://push.example/" + u, "keys", Map.of("p256dh", "k", "auth", "s")))).andExpect(status().isOk());
+        long bookB = book(b, ISBN, "데미안", "READING");
+        dsl.execute("insert into book_room_archive(user_id, book_id, room_id, room_title, opened_at, closed_at, snapshot, imported_at) values (?, ?, ?, 't', now(), now(), '{}'::jsonb, now())", b, bookB, r.id());   // b는 이미 가져왔다
+        java.time.Instant closed = kr.readingroom.app.common.Db.instant(dsl.fetchOne("select closed_at from shared_room where id = ?", r.id()), "closed_at");
+
+        clock.set(closed.plus(Duration.ofDays(6)).minusSeconds(2).toString());
+        assertThat(notifier.runExpiring()).isEmpty();                    // 6일이 되기 전에는 아무도 받지 않는다
+        assertThat(pushes.sent).isEmpty();
+
+        clock.set(closed.plus(Duration.ofDays(6)).toString());
+        assertThat(notifier.runExpiring()).extracting(t -> t.userId()).containsExactlyInAnyOrder(a, c);   // b 가져옴, d 나감, e 동의 안 함
+        assertThat(pushes.sent).extracting(s -> s.to().userId()).containsExactlyInAnyOrder(a, c);
+        var m = pushes.sent.get(0).message();
+        assertThat(m.type()).isEqualTo("ROOM_EXPIRE");
+        assertThat(m.title()).isEqualTo("내일 사라져요");
+        assertThat(m.screen()).isEqualTo("WINDOW");
+        assertThat(m.refId()).isEqualTo(r.id());
+
+        notifier.runExpiring();
+        assertThat(pushes.sent).hasSize(2);                              // 다시 돌려도 두 번 보내지 않는다
+
+        // 서버가 오래 멈췄다 켜져 이미 사라질 시각을 지난 방은 알리지 않는다
+        Room late = roomWith(m("kind", "OWN"), a, noBook(c));
+        say(c, late, "늦은 글", null);
+        end(a, late);
+        clock.set(clock.instant().plus(Duration.ofDays(7)).toString());
+        assertThat(notifier.runExpiring()).isEmpty();
     }
 
     @Test

@@ -11,18 +11,19 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class RoomOpenBatch {
     private static final Logger log = LoggerFactory.getLogger(RoomOpenBatch.class);
-    private final RoomOpenService openings;
+    private final RoomOpenNotifier notifier;
 
-    public RoomOpenBatch(RoomOpenService openings) {
-        this.openings = openings;
+    public RoomOpenBatch(RoomOpenNotifier notifier) {
+        this.notifier = notifier;
     }
 
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT40S")
     public void run() {
         try {
-            var targets = openings.dispatchDue();
-            // 실제 푸시는 다음 단계(메시지 일반화·VAPID 전송)에서 붙는다. 지금은 알릴 대상만 로그로 남긴다.
+            var targets = notifier.run();
             if (!targets.isEmpty()) log.info("공유방 개방 알림 대상 {}명", targets.size());
+            var expiring = notifier.runExpiring();
+            if (!expiring.isEmpty()) log.info("가져오기 마감 알림 대상 {}명", expiring.size());
         } catch (RuntimeException e) {
             log.warn("공유방 개방 배치 실패: {}", e.toString());
         }

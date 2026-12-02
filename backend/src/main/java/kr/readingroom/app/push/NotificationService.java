@@ -6,8 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import kr.readingroom.app.common.ClockConfig;
 import org.jooq.Record;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,19 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class NotificationService {
-    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     public static final int CHECK_MINUTES = 60;
 
     private final NotificationRepository notificationRepository;
-    private final SubscriptionRepository subscriptionRepository;
     private final Clock clock;
-    private final PushSender sender;
+    private final PushDispatcher dispatcher;
 
-    public NotificationService(NotificationRepository notificationRepository, SubscriptionRepository subscriptionRepository, Clock clock, PushSender sender) {
+    public NotificationService(NotificationRepository notificationRepository, Clock clock, PushDispatcher dispatcher) {
         this.notificationRepository = notificationRepository;
-        this.subscriptionRepository = subscriptionRepository;
         this.clock = clock;
-        this.sender = sender;
+        this.dispatcher = dispatcher;
     }
 
     /** 알림 대상 세션 하나 (type: CHECK | CONFIRM). */
@@ -71,14 +66,7 @@ public class NotificationService {
         PushSender.Message msg = "CHECK".equals(p.type())
                 ? new PushSender.Message("CHECK", "아직 읽고 있어요?", "『" + p.title() + "』을 읽은 지 60분이 지났어요. 계속 읽고 있나요?", "LAMP", p.sessionId())
                 : new PushSender.Message("CONFIRM", "확인이 필요해요", clockText(p.startedAt()) + "에 켠 스탠드가 아직 켜져 있어요", "LAMP", p.sessionId());
-        for (Record sub : subscriptionRepository.findByUser(p.userId())) {
-            try {
-                var to = new PushSender.Subscription(sub.get("id", Long.class), p.userId(), sub.get("endpoint", String.class), sub.get("p256dh", String.class), sub.get("auth", String.class));
-                if (sender.send(to, msg) == PushSender.Result.GONE) subscriptionRepository.deleteById(to.id());   // 404·410이면 구독 삭제
-            } catch (RuntimeException e) {
-                log.warn("푸시 전송 실패 (user={}, session={}): {}", p.userId(), p.sessionId(), e.toString());
-            }
-        }
+        dispatcher.sendToUser(p.userId(), msg);
     }
 
     /** 한국 시간 HH:MM */

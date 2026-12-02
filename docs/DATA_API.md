@@ -32,7 +32,7 @@
 | 완독·포기 | `READING` 책만 가능(이미 처리된 책이면 같은 결과로 200, `LATER`는 409). 켜진 스탠드는 같이 끄고(1분 미만은 `DISCARDED`), `NEEDS_CONFIRM`이면 409 `NEEDS_CONFIRM`. 별점 0은 해제, 한줄평 500자까지 |
 | 달력 | `streak`는 **이번 달 조회에서만 숫자**이고 지난 달은 `null`. 이번 달보다 뒤의 `month`는 400. `days`는 그 달 날짜만, `streak`는 전체 기록으로 계산. 확인용 **`GET /me/goal`**을 더했다(첫 조회 때 기본 1권 행 생성). `PUT /me/goal`이 같은 값이면 변경 기록을 늘리지 않는다. `changes`의 `at`은 한국 날짜(`YYYY-MM-DD`), 새 사용자의 첫 변경은 기본 1권에서 시작한다(`1→N`). `app_user.monthly_goal` 컬럼은 서버에 없었으므로 이관은 필요 없다 |
 | 푸시 구독 | `POST` 본문은 브라우저 `PushSubscription` 그대로(`{endpoint, keys:{p256dh, auth}}`, 평평한 모양도 허용), endpoint는 `https://`. 다른 사용자가 같은 endpoint를 저장하면 그 기기의 주인이 바뀐다. `DELETE`는 `?endpoint=` 또는 본문 `{endpoint}`로 내 구독만 지우고 없어도 204 |
-| 알림 선정 | 1분 배치(`NotificationBatch`)가 대상을 DB에서 먼저 "보냈음"으로 표시한 뒤 보낸다(`PushSender` 인터페이스, 구현은 로그만 남기는 `LogPushSender`). 60분 확인은 `last_check_at + 60분`을 **지났을 때**(정확히 60분은 아직)이고 `last_check_at` 값마다 한 번, 3시간을 넘긴 `RUNNING`은 제외. 확인 필요는 `NEEDS_CONFIRM` 전환 뒤 한 번. 보낼 기기가 없어도 선정(표시)은 되어 나중에 구독해도 지난 알림은 오지 않고, 표시 후 전송이 실패하면 다시 보내지 않는다(중복보다 누락). 전송이 `GONE`이면 구독 삭제. VAPID 키는 환경변수 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT` |
+| 알림 선정 | 1분 배치(`NotificationBatch`)가 대상을 DB에서 먼저 "보냈음"으로 표시한 뒤 보낸다(`PushSender` 인터페이스, 구현은 VAPID로 실발송하는 `WebPushSender`, 키가 없으면 로그만 남긴다. 본문은 RFC 8291 `aes128gcm` 암호화 JSON `{type,title,body,screen,refId}`, 푸시 서비스가 404·410이면 `GONE`, 그 밖의 거절·오류는 `FAILED`로 구독을 둔다). 60분 확인은 `last_check_at + 60분`을 **지났을 때**(정확히 60분은 아직)이고 `last_check_at` 값마다 한 번, 3시간을 넘긴 `RUNNING`은 제외. 확인 필요는 `NEEDS_CONFIRM` 전환 뒤 한 번. 보낼 기기가 없어도 선정(표시)은 되어 나중에 구독해도 지난 알림은 오지 않고, 표시 후 전송이 실패하면 다시 보내지 않는다(중복보다 누락). 전송이 `GONE`이면 구독 삭제. VAPID 키는 환경변수 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT` |
 | 배치 | 구현: 10분(`SessionBatch`, 3시간 초과 → `NEEDS_CONFIRM`), 1분(`NotificationBatch`, 60분 확인·확인 필요 푸시). `app.scheduling.enabled=false`로 끌 수 있다. 1시간(`PlazaBatch`, 24시간이 지난 광장 글 삭제). 나머지 배치(공유방 개방·종료·D-1 알림)는 없음 |
 | 테스트 | `backend/`의 `./gradlew test` (실제 PostgreSQL: Docker 없으면 zonky embedded-postgres, 루트 사용자는 `TEST_DATABASE_URL`로 외부 DB 지정). 시간대가 달라도 같은 결과임을 `-Dtest.tz=America/Los_Angeles`로도 확인 |
 
@@ -74,7 +74,7 @@
 
 | 테이블 | 컬럼 | 수명 |
 |---|---|---|
-| `shared_room` | id, created_by, kind(`SAME`/`OWN`), isbn, title, visibility(`INVITE`/`PUBLIC`), max_participants, invite_code, open_at, close_at, status(`SCHEDULED`/`OPEN`/`CLOSED`), closed_at, open_notified_at | 종료 후 7일. `open_notified_at`: 개방 알림을 보냈음(선점)을 표시하는 시각 — 즉시 열린 방은 개설 때 채운다(결정 #64). `status`는 보조값이고 화면·API는 시각으로 계산한다. `isbn`은 `SAME`에서 필수, `OWN`은 비움. invite_code unique(8자리, 헷갈리는 글자 `I O 0 1` 제외). max_participants 2~10 |
+| `shared_room` | id, created_by, kind(`SAME`/`OWN`), isbn, title, visibility(`INVITE`/`PUBLIC`), max_participants, invite_code, open_at, close_at, status(`SCHEDULED`/`OPEN`/`CLOSED`), closed_at, open_notified_at, expire_notified_at | 종료 후 7일. `expire_notified_at`: 가져오기 마감 D-1 푸시를 보냈음(선점)을 표시하는 시각(결정 #126). `open_notified_at`: 개방 알림을 보냈음(선점)을 표시하는 시각 — 즉시 열린 방은 개설 때 채운다(결정 #64). `status`는 보조값이고 화면·API는 시각으로 계산한다. `isbn`은 `SAME`에서 필수, `OWN`은 비움. invite_code unique(8자리, 헷갈리는 글자 `I O 0 1` 제외). max_participants 2~10 |
 | `room_participant` | room_id, user_id, book_id, joined_at, agreed_at(보관 동의), last_read_at, left_at | 종료 후 7일. unique(room_id, user_id). `book_id`는 이 방에서 내가 읽는 책 (`SAME`은 방의 책과 같은 ISBN, `OWN`은 내가 고른 책, 없을 수 있음). 가져오기는 `book_id`의 책에 붙인다 |
 | `room_message` | id, room_id, user_id, content(최대 300자), page(같은 책 방, 1~9999, 없을 수 있음), created_at | 종료 후 7일. 보낸 글은 삭제·수정하지 않는다(#53). 나간 사람의 글은 남긴다 (결정 #38). 방이 지워지면 함께 지워진다(`ON DELETE CASCADE`). DB도 내용 1~300자(공백만은 안 됨)·`page` 1~9999를 지킨다. 인덱스 `(room_id, id)`, `(user_id, created_at)` |
 | `room_open_log` | id, user_id, room_id(외래키 없음), opened_at | 영구(사용자와 함께 삭제). 개설할 때마다 한 줄. 예정 방을 취소하면 `shared_room` 행이 지워지므로, "하루(한국 시간) 3번, 취소해도 센다"(#53)를 세려면 방과 따로 남긴 이 기록이 필요하다. 동시 2개는 이 기록이 아니라 `shared_room`을 시각으로 센다 (결정 #59) |
@@ -194,18 +194,20 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
-| POST | `/me/push-subscription` | 알림 권한을 허용한 기기의 구독 정보 저장. 같은 endpoint면 덮어쓴다 (멱등) |
-| DELETE | `/me/push-subscription` | 구독 해제 |
+| GET | `/me/push-key` | 화면이 푸시를 구독할 때 쓰는 VAPID **공개키** `{publicKey}`(개인키는 내보내지 않는다, 결정 #126). 키가 없으면 503 `PUSH_NOT_CONFIGURED`. 로그인 필요 |
+| POST | `/me/push-subscription` | 알림 권한을 허용한 기기의 구독 정보 저장. 같은 endpoint면 덮어쓴다 (멱등). 화면은 알림을 허용한 기기에서 로그인할 때마다 올린다(`push.js`, 같은 기기에서 계정이 바뀌면 이 계정으로 옮겨 온다) |
+| DELETE | `/me/push-subscription` | 구독 해제. 화면은 로그아웃할 때 이 기기의 구독을 지운다 |
 | PUT | `/rooms/{id}/alarm` | 공유방 알림 켜기 (`room_alarm` 생성). 이미 있으면 200. **구현**: 새로 켜면 201, 응답 `{roomId, alarm:true}`. **참여 중인 사람만**(403 `NOT_PARTICIPANT`), **아직 열리지 않은(`SCHEDULED`) 방만**(열린 방은 409 `ROOM_ALREADY_OPEN`, 끝난 방은 410 `ROOM_CLOSED`), 없거나 보관 7일이 지난 방은 404. 실제 개방 푸시는 개방 배치가 보낸다(아직 없음). `GET /rooms` 응답의 `alarm`으로 켜짐 상태를 안다 |
 | DELETE | `/rooms/{id}/alarm` | 공유방 알림 끄기. **구현**: 204. 켜 둔 적이 없어도 204(멱등), 방이 없으면 404 |
 
-보내는 알림은 아래 세 가지다. 알림을 누르면 앱·웹이 해당 화면(스탠드 창 또는 창문)을 연다.
+보내는 알림은 아래 네 가지다. 알림을 누르면 앱·웹이 해당 화면(스탠드 창 또는 창문)을 연다.
 
 | 알림 | 시점 | 제목 / 본문 |
 |---|---|---|
 | 60분 확인 | `RUNNING`이고 `last_check_at + 60분`이 지났을 때 (세션당 `last_check_at`마다 한 번) | 아직 읽고 있어요? / 『책』을 읽은 지 60분이 지났어요. 계속 읽고 있나요? |
 | 확인 필요 | `NEEDS_CONFIRM`으로 바뀔 때 한 번 | 확인이 필요해요 / HH:MM에 켠 스탠드가 아직 켜져 있어요 |
 | 공유방 개방 | `shared_room.open_at`이 되었을 때, `room_alarm`이 있는 사용자에게 한 번 | 이야기방이 열렸어요 / 방 제목 |
+| 가져오기 마감 D-1 | 방이 끝난 지 6일이 지났을 때(보관 7일이 끝나기 하루 전) 한 번. 대상은 그 방에 남아 있고 보관 동의를 했으며 아직 내 서재로 안 가져온 참여자. 대화가 없는 방은 보내지 않는다 (`type` `ROOM_EXPIRE`, `shared_room.expire_notified_at`으로 선점) | 내일 사라져요 / 『방 제목』 대화를 내 서재로 가져오세요. |
 
 ### 공유방
 
@@ -274,7 +276,7 @@
 |---|---|
 | 1분 | `status='RUNNING' AND last_check_at + 60분 < now()` 이고 아직 안 보낸 세션 → 60분 확인 푸시 |
 | 1분 | `status='NEEDS_CONFIRM'`으로 막 바뀐 세션 → 확인 필요 푸시 |
-| 1분 | `shared_room.open_at <= now()` 이고 `open_notified_at is null`인 방을 선점(`open_notified_at = now`) → `room_alarm` 사용자 + 개설자에게 개방 푸시. 상태는 `SCHEDULED`→`OPEN`. 열린 지 30분이 넘었거나 이미 끝난 방은 표시만 하고 알리지 않는다. **구현(`RoomOpenService`·`RoomOpenBatch`, 결정 #64)**: 대상 선정까지, 푸시 전송은 로그만(다음 단계) |
+| 1분 | `shared_room.open_at <= now()` 이고 `open_notified_at is null`인 방을 선점(`open_notified_at = now`) → `room_alarm` 사용자 + 개설자에게 개방 푸시. 상태는 `SCHEDULED`→`OPEN`. 열린 지 30분이 넘었거나 이미 끝난 방은 표시만 하고 알리지 않는다. **구현(`RoomOpenService`·`RoomOpenBatch`, 결정 #64)**: 대상 선정과 푸시 전송(`RoomOpenNotifier`, 결정 #126) |
 | 1분 | `status<>'CLOSED' AND closed_at is null AND close_at <= now()` → `status='CLOSED'`. **`closed_at`은 채우지 않는다**(일찍 끝낸 방만 가지며 보관 7일은 `closed_at` 없으면 `close_at` 기준). 구현됨(결정 #64) |
 | 10분 | `status='RUNNING' AND started_at + 3h < now()` → `NEEDS_CONFIRM` |
 | 매일 04:00(한국) | `coalesce(closed_at, close_at) + 7일 <= now()` 공유방 하드 삭제 (일찍 끝낸 방도 끝낸 날부터 7일. 예정 종료일 `close_at` 기준이 아니다). 글·참여자·알림은 외래키로 함께 지워지고 개설 기록·가져온 기록·머문 시간은 남는다. **구현(`RoomPurgeService`·`RoomPurgeBatch`, 결정 #66)** |
@@ -302,7 +304,7 @@ sync();
 
 공유방·마을 서버는 개설부터 가져오기·머문 시간·참여자 명단·공개 범위까지, 접속 인원은 SSE까지 구현됐다. 아래는 남은 일과 정하지 않은 점이다.
 
-- **개방 알림 실제 전송**: 개방·종료 배치(`RoomOpenService`·`RoomOpenBatch`, 결정 #64)는 알릴 대상을 `open_notified_at`으로 한 번만 고르고 로그만 남긴다. 남은 것: `PushSender` 메시지를 방 개방용으로 일반화 → VAPID 실발송.
+- **개방 알림 전송**: 개방·종료 배치(`RoomOpenBatch` → `RoomOpenNotifier`, 결정 #64·#126)는 `RoomOpenService`가 `open_notified_at`으로 한 번만 고른 대상에게 `PushDispatcher`로 푸시를 보낸다(`type` `ROOM_OPEN`, `screen` `WINDOW`, `refId` 방 id; 스탠드 알림도 같은 `PushDispatcher`). 전송은 트랜잭션 밖이고, 만료 기기는 지운다. 같은 배치가 가져오기 마감 D-1(`ROOM_EXPIRE`)도 보낸다. `PushSender` 구현 `WebPushSender`가 VAPID 키(환경변수)가 있으면 실제로 보내고 없으면 로그만 남긴다. 화면(결정 #126): 서비스 워커 `sw.js`(사이트 루트, jar의 `static/sw.js`)가 푸시를 받아 알림을 띄운다. 알림 tag는 페이지를 열어 둔 동안의 알림(`app.js notify`)과 맞춰 같은 알림이 두 번 뜨지 않게 한다(`CHECK`→`check`, `CONFIRM`→`confirm`, `ROOM_OPEN`→`room-{refId}`, `ROOM_EXPIRE`→`expire-{refId}`). 알림을 누르면 열려 있는 창에는 메시지로, 없으면 `/#open={screen}`으로 새 창을 열어 `screen`(`LAMP`→스탠드 창, `WINDOW`→창문)을 연다. 구독은 `push.js`가 알림을 허용한 기기에서 로그인할 때(그리고 방금 허용했을 때) 올린다. 구독이 올라간 동안 화면은 스탠드 알림(`CHECK`·`CONFIRM`)을 따로 띄우지 않는다 — 판단은 서버 하나다(결정 #127).
 - **마을 정원**: 접속 인원(`GET /plaza/presence`, 결정 #91·#94)은 세기만 하고 정원으로 막지 않는다(결정 #110). 서버를 여러 대로 늘릴 때 명단 공유는 아직 없다.
 - **만들지 않기로 한 것**: 가져오기 마감 D-1 알림·자동 가져오기, 이웃 접속 상태.
 - **알아 둘 동작**: 방을 지우는 배치(결정 #66)에서 글·참여자·알림은 `ON DELETE CASCADE`로 함께 지워지고 `room_open_log`·`book_room_archive`·`camp_stay`는 남는다. 퇴장을 못 부른 모닥불 입장 행은 다음 입장 때 지워진다(사용자당 하나).

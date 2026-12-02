@@ -1,5 +1,7 @@
 package kr.readingroom.app.push;
 
+import java.util.Map;
+import kr.readingroom.app.common.ApiException;
 import kr.readingroom.app.push.dto.*;
 import kr.readingroom.app.common.UserIdFilter;
 import org.springframework.http.HttpStatus;
@@ -8,9 +10,18 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public class SubscriptionController {
     private final SubscriptionService subs;
+    private final PushProperties props;
 
-    public SubscriptionController(SubscriptionService subs) {
+    public SubscriptionController(SubscriptionService subs, PushProperties props) {
         this.subs = subs;
+        this.props = props;
+    }
+
+    /** 화면이 푸시를 구독할 때 쓰는 VAPID 공개키(개인키는 내보내지 않는다). 키가 없으면 503 */
+    @GetMapping("/me/push-key")
+    public Map<String, String> key() {
+        if (!props.configured()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PUSH_NOT_CONFIGURED", "알림 서버 설정이 아직 없어요");
+        return Map.of("publicKey", props.publicKey());
     }
 
     @PostMapping("/me/push-subscription")

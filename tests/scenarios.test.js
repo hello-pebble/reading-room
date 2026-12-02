@@ -3494,3 +3494,155 @@ test('서버 스탠드: 새로고침 뒤에도 최근 기록을 서버에서 받
   assert.match(t, /최근 기록[\s\S]*25분/);
   fin(a);
 });
+
+// ---- 서버 푸시 받기: 서비스 워커·구독 (결정 #126). jsdom에는 서비스 워커가 없어 페이지 안에 가짜를 심는다 ----
+const pushStubs = (a, { perm = 'granted', current = null } = {}) => {
+  const st = { registered: [], subscribed: [], unsub: 0, listeners: [], cur: current };
+  const mkSub = () => ({
+    endpoint: 'https://push.example/dev1',
+    toJSON: () => ({ endpoint: 'https://push.example/dev1', expirationTime: null, keys: { p256dh: 'P256', auth: 'AUTH' } }),
+    unsubscribe: async () => ((st.unsub += 1), (st.cur = null), true),
+  });
+  const pm = {
+    getSubscription: async () => st.cur,
+    subscribe: async (o) => (st.subscribed.push(o), (st.cur = mkSub())),
+  };
+  Object.defineProperty(a.w.navigator, 'serviceWorker', {
+    configurable: true,
+    value: {
+      register: async (p) => (st.registered.push(p), { pushManager: pm }),
+      ready: Promise.resolve({ pushManager: pm }),
+      getRegistration: async () => ({ pushManager: pm }),
+      addEventListener: (t, f) => st.listeners.push([t, f]),
+    },
+  });
+  a.w.PushManager = function () {};
+  a.w.Notification = { permission: perm, requestPermission: async () => perm };
+  if (current) st.cur = mkSub();
+  return st;
+};
+
+test('서버 푸시: 알림을 허용했으면 서비스 워커를 등록하고 구독을 서버에 올린다. 다시 불러도 구독은 한 번만 만든다', async () => {
+  const { srv, a } = await bookApp();
+  const st = pushStubs(a);
+  await a.ev('ensurePush()');
+  assert.deepEqual(st.registered, ['/sw.js']);
+  assert.equal(calls(srv, 'GET', /^\/me\/push-key$/).length, 1);
+  assert.equal(st.subscribed.length, 1);
+  assert.equal(st.subscribed[0].userVisibleOnly, true);
+  assert.ok(st.subscribed[0].applicationServerKey.length > 0, '서버가 준 공개키로 구독한다');
+  assert.deepEqual(srv.subs, [{ endpoint: 'https://push.example/dev1', expirationTime: null, keys: { p256dh: 'P256', auth: 'AUTH' } }]);
+  await a.ev('ensurePush()'); // 다음 접속: 이미 있는 구독은 그대로 두고 서버에 다시 알린다(다른 계정으로 바뀐 기기도 이 계정으로 옮겨 온다)
+  assert.equal(st.subscribed.length, 1);
+  assert.equal(srv.subs.length, 2);
+  fin(a);
+});
+
+test('서버 푸시: 알림을 아직 허용하지 않았거나 막았으면 아무것도 하지 않는다', async () => {
+  for (const perm of ['default', 'denied']) {
+    const { srv, a } = await bookApp();
+    const st = pushStubs(a, { perm });
+    await a.ev('ensurePush()');
+    assert.deepEqual(st.registered, [], perm);
+    assert.equal(calls(srv, 'GET', /push-key/).length, 0, perm);
+    assert.equal(srv.subs.length, 0, perm);
+    fin(a);
+  }
+});
+
+test('서버 푸시: 서버에 키가 없으면(503) 조용히 건너뛰고 화면은 그대로다', async () => {
+  const { srv, a } = await bookApp((s) => (s.pushKey = null));
+  const st = pushStubs(a);
+  await a.ev('ensurePush()');
+  assert.equal(st.subscribed.length, 0);
+  assert.equal(srv.subs.length, 0);
+  assert.equal(a.ev('panelOpen'), null, '오류 창이 뜨지 않는다');
+  fin(a);
+});
+
+test('서버 푸시: 로그아웃하면 이 기기의 구독을 서버와 브라우저에서 지운다 (다음 사람에게 알림이 가지 않게)', async () => {
+  const { srv, a } = await bookApp();
+  const st = pushStubs(a);
+  await a.ev('ensurePush()');
+  a.click('#logoutBtn');
+  await settle();
+  assert.deepEqual(srv.unsubs, ['https://push.example/dev1']);
+  assert.equal(st.unsub, 1);
+  assert.equal(calls(srv, 'POST', /^\/auth\/logout$/).length, 1);
+  fin(a);
+});
+
+test('서버 푸시: 알림을 누르면 그 화면(창문·스탠드 창)이 열린다 — 열려 있는 창은 메시지로, 새로 열린 창은 주소 끝 #open=으로', async () => {
+  const { a } = await bookApp();
+  const st = pushStubs(a);
+  await a.ev('ensurePush()');
+  const [type, listener] = st.listeners.find(([t]) => t === 'message');
+  assert.equal(type, 'message');
+  a.ev('S.onboard=0');
+  listener({ data: { type: 'open', screen: 'WINDOW' } });
+  assert.equal(a.ev('panelOpen'), 'window');
+  a.ev('closePanel()');
+  listener({ data: { type: 'open', screen: 'LAMP' } });
+  assert.equal(a.ev('panelOpen'), 'lamp');
+  a.ev('closePanel()');
+  listener({ data: { type: 'other', screen: 'WINDOW' } });
+  assert.equal(a.ev('panelOpen'), null, '다른 종류의 메시지는 무시한다');
+  a.w.location.hash = '#open=WINDOW';
+  a.ev('pushOpenFromHash()');
+  assert.equal(a.ev('panelOpen'), 'window');
+  assert.equal(a.w.location.hash, '', '한 번 열고 주소에서 지운다');
+  fin(a);
+});
+
+test('서버 푸시: 개발용 정적 서버와 jar가 같은 규칙으로 sw.js를 내준다 — 루트에 있고 푸시·알림 클릭을 처리한다', () => {
+  const sw = require('fs').readFileSync(require('path').join(__dirname, '..', 'frontend', 'sw.js'), 'utf8');
+  assert.match(sw, /addEventListener\('push'/);
+  assert.match(sw, /addEventListener\('notificationclick'/);
+  assert.match(sw, /showNotification/);
+  assert.match(sw, /openWindow\('\/#open='/);
+  const gradle = require('fs').readFileSync(require('path').join(__dirname, '..', 'backend', 'build.gradle'), 'utf8');
+  assert.match(gradle, /include 'index.html'[^\n]*'sw\.js'/, 'jar에 sw.js가 들어간다');
+});
+
+// ---- 스탠드 알림은 판단을 하나로: 서버 푸시 구독이 올라간 기기는 서버 푸시만 쓴다 (결정 #127) ----
+test('스탠드 알림: 서버 푸시 구독이 올라간 기기는 화면이 60분 확인 알림을 따로 띄우지 않고, 구독이 없거나 해제하면 다시 띄운다', async () => {
+  const { a } = await bookApp();
+  pushStubs(a);
+  const made = [];
+  const N = function (t) { made.push(t); this.close = () => {}; };
+  N.permission = 'granted';
+  N.requestPermission = async () => 'granted';
+  a.w.Notification = N;
+  const due = () => {
+    a.ev(`S.session={status:'RUNNING',startedAt:Date.now()-70*60000,lastCheckAt:Date.now()-61*60000}`);
+    a.ev('fireDue()');
+  };
+  assert.equal(a.ev('pushActive'), false);
+  due();
+  assert.deepEqual(made, ['아직 읽고 있어요?'], '구독이 없으면 화면이 알린다');
+  await a.ev('ensurePush()');
+  assert.equal(a.ev('pushActive'), true);
+  due();
+  assert.equal(made.length, 1, '구독이 있으면 서버 푸시가 맡는다(화면은 알리지 않는다)');
+  a.click('#logoutBtn');
+  await settle();
+  assert.equal(a.ev('pushActive'), false);
+  due();
+  assert.equal(made.length, 2, '구독을 지우면 다시 화면이 알린다');
+  fin(a);
+});
+
+test('스탠드 알림: 서버에 푸시 키가 없어 구독이 안 올라가면 화면이 계속 알린다', async () => {
+  const { a } = await bookApp((s) => (s.pushKey = null));
+  pushStubs(a);
+  const made = [];
+  const N = function (t) { made.push(t); this.close = () => {}; };
+  N.permission = 'granted';
+  a.w.Notification = N;
+  await a.ev('ensurePush()');
+  assert.equal(a.ev('pushActive'), false);
+  a.ev(`S.session={status:'NEEDS_CONFIRM',startedAt:Date.now()-4*3600000,lastCheckAt:Date.now()-4*3600000}`);
+  a.ev('fireDue()');
+  assert.deepEqual(made, ['확인이 필요해요']);
+  fin(a);
+});

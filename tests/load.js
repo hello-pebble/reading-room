@@ -145,6 +145,9 @@ function fakeServer() {
       srv.plaza.push(msg);
       return msg;
     },
+    pushKey: 'AQIDBAUGBwgJCgsMDQ4P', // VAPID 공개키(base64url). null이면 서버에 키가 없는 것
+    subs: [], // 올라온 푸시 구독
+    unsubs: [], // 해제한 구독의 endpoint
     skew: 0, // 서버 시계가 화면 시계보다 앞선 만큼(ms)
     now() { return Date.now() + srv.skew; },
     // 그 계정의 스탠드 세션을 미리 만들어 둔다. startedAt·lastCheckAt·endedAt은 서버 시각(ms), 책은 그 계정의 읽는 책
@@ -675,6 +678,19 @@ function fakeServer() {
           if (sub === '/finish') { b.rating = body.rating || null; b.oneLineReview = body.oneLineReview || null; }
           return res(200, bookView(b));
         }
+      }
+      // 푸시 구독: 공개키(srv.pushKey가 null이면 키 미설정 503)와 올라온 구독(srv.subs), 해제 요청(srv.unsubs)
+      if (method === 'GET' && path === '/me/push-key') {
+        if (srv.pushKey == null) return res(503, { error: 'PUSH_NOT_CONFIGURED', message: '알림 서버 설정이 아직 없어요' });
+        return res(200, { publicKey: srv.pushKey });
+      }
+      if (method === 'POST' && path === '/me/push-subscription') {
+        srv.subs.push(body);
+        return res(200, { id: ++seq, endpoint: body.endpoint });
+      }
+      if (method === 'DELETE' && path.startsWith('/me/push-subscription')) {
+        srv.unsubs.push(decodeURIComponent((path.split('endpoint=')[1] || '')));
+        return res(204);
       }
       return res(404, { error: 'NOT_FOUND', message: '없는 주소예요' });
     },

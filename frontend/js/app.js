@@ -44,12 +44,13 @@ function fireDue() {
     if (ses.status === 'NEEDS_CONFIRM' && !ses.notifiedConfirm) {
       ses.notifiedConfirm = true;
       save();
-      notify(
-        '확인이 필요해요',
-        fmtClock(ses.startedAt) + '에 켠 스탠드가 아직 켜져 있어요. 언제까지 읽었는지 알려 주세요.',
-        'confirm',
-        () => openF('lamp'),
-      );
+      if (!pushActive) // 서버 푸시를 받는 기기는 서버가 알린다 (push.js, 결정 #127)
+        notify(
+          '확인이 필요해요',
+          fmtClock(ses.startedAt) + '에 켠 스탠드가 아직 켜져 있어요. 언제까지 읽었는지 알려 주세요.',
+          'confirm',
+          () => openF('lamp'),
+        );
     } else if (
       ses.status === 'RUNNING' &&
       Date.now() - ses.lastCheckAt >= CHECK &&
@@ -57,11 +58,12 @@ function fireDue() {
     ) {
       ses.notifiedAt = ses.lastCheckAt;
       save();
-      notify(
-        '아직 읽고 있어요?',
-        (S.reading ? '『' + S.reading.title + '』' + eulReul(S.reading.title) + ' ' : '') + '읽은 지 60분이 지났어요. 계속 읽고 있나요?',
-        'check',
-      );
+      if (!pushActive) // 서버 푸시를 받는 기기는 서버가 알린다 (push.js, 결정 #127)
+        notify(
+          '아직 읽고 있어요?',
+          (S.reading ? '『' + S.reading.title + '』' + eulReul(S.reading.title) + ' ' : '') + '읽은 지 60분이 지났어요. 계속 읽고 있나요?',
+          'check',
+        );
     }
   }
 

@@ -3603,3 +3603,46 @@ test('서버 푸시: 개발용 정적 서버와 jar가 같은 규칙으로 sw.js
   const gradle = require('fs').readFileSync(require('path').join(__dirname, '..', 'backend', 'build.gradle'), 'utf8');
   assert.match(gradle, /include 'index.html'[^\n]*'sw\.js'/, 'jar에 sw.js가 들어간다');
 });
+
+// ---- 스탠드 알림은 판단을 하나로: 서버 푸시 구독이 올라간 기기는 서버 푸시만 쓴다 (결정 #127) ----
+test('스탠드 알림: 서버 푸시 구독이 올라간 기기는 화면이 60분 확인 알림을 따로 띄우지 않고, 구독이 없거나 해제하면 다시 띄운다', async () => {
+  const { a } = await bookApp();
+  pushStubs(a);
+  const made = [];
+  const N = function (t) { made.push(t); this.close = () => {}; };
+  N.permission = 'granted';
+  N.requestPermission = async () => 'granted';
+  a.w.Notification = N;
+  const due = () => {
+    a.ev(`S.session={status:'RUNNING',startedAt:Date.now()-70*60000,lastCheckAt:Date.now()-61*60000}`);
+    a.ev('fireDue()');
+  };
+  assert.equal(a.ev('pushActive'), false);
+  due();
+  assert.deepEqual(made, ['아직 읽고 있어요?'], '구독이 없으면 화면이 알린다');
+  await a.ev('ensurePush()');
+  assert.equal(a.ev('pushActive'), true);
+  due();
+  assert.equal(made.length, 1, '구독이 있으면 서버 푸시가 맡는다(화면은 알리지 않는다)');
+  a.click('#logoutBtn');
+  await settle();
+  assert.equal(a.ev('pushActive'), false);
+  due();
+  assert.equal(made.length, 2, '구독을 지우면 다시 화면이 알린다');
+  fin(a);
+});
+
+test('스탠드 알림: 서버에 푸시 키가 없어 구독이 안 올라가면 화면이 계속 알린다', async () => {
+  const { a } = await bookApp((s) => (s.pushKey = null));
+  pushStubs(a);
+  const made = [];
+  const N = function (t) { made.push(t); this.close = () => {}; };
+  N.permission = 'granted';
+  a.w.Notification = N;
+  await a.ev('ensurePush()');
+  assert.equal(a.ev('pushActive'), false);
+  a.ev(`S.session={status:'NEEDS_CONFIRM',startedAt:Date.now()-4*3600000,lastCheckAt:Date.now()-4*3600000}`);
+  a.ev('fireDue()');
+  assert.deepEqual(made, ['확인이 필요해요']);
+  fin(a);
+});

@@ -189,7 +189,9 @@ function notifyRow() {
   if (st === 'ask')
     return `<div class="row" style="margin-top:8px"><span class="muted grow">60분마다 읽고 있는지 알림으로 물어봐요</span><button data-act="askNotify">알림 켜기</button></div>`;
   if (st === 'on')
-    return '<p class="muted">알림이 켜져 있어요. 60분마다 읽고 있는지 물어봐요. 이 페이지를 열어 둘 때 와요.</p>';
+    return pushActive // 서버 푸시 구독이 올라간 기기는 창을 닫아도 온다 (push.js, 결정 #126·#127)
+      ? '<p class="muted">알림이 켜져 있어요. 60분마다 읽고 있는지 물어봐요. 창을 닫아도 와요.</p>'
+      : '<p class="muted">알림이 켜져 있어요. 60분마다 읽고 있는지 물어봐요. 이 페이지를 열어 둘 때 와요.</p>';
   if (st === 'off')
     return '<p class="muted">브라우저에서 알림이 꺼져 있어요. 주소창 옆 자물쇠에서 알림을 허용해 주세요.</p>';
   return '<p class="muted">이 브라우저는 알림을 지원하지 않아요. 화면의 안내로만 알려드려요.</p>';
@@ -203,7 +205,8 @@ function renderNotice() {
     n.innerHTML = `<span>${fmtClock(ses.startedAt)}에 켠 스탠드가 아직 켜져 있어요</span><button data-n="confirm">확인하기</button>`;
   } else if (ses && Date.now() - ses.lastCheckAt >= CHECK) {
     n.style.display = 'flex';
-    n.innerHTML = `<span>아직 읽고 있어요? <small style="opacity:.7">(알림 예시)</small></span><button data-n="cont">계속</button><button data-n="stop">스탠드 끄기</button>`;
+    const hint = API.enabled ? '' : ' <small style="opacity:.7">(알림 예시)</small>'; // 서버 연결 모드에는 진짜 알림이 있어 설명을 붙이지 않는다
+    n.innerHTML = `<span>아직 읽고 있어요?${hint}</span><button data-n="cont">계속</button><button data-n="stop">스탠드 끄기</button>`;
   } else n.style.display = 'none';
 }
 

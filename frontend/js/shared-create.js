@@ -59,7 +59,7 @@ function createPanel() {
             ['public', '누구나 (코드 없이)'],
           ],
           nf.vis,
-        )}${nf.vis === 'public' ? `<p class="muted" style="margin:6px 0 0">코드 없이 누구나 들어올 수 있어요. ${nf.start === 'now' ? '피우면 바로 모닥불로 들어가요. ' : ''}이 방의 글은 종료 후 7일 뒤에 사라지고, 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>` : ''}`
+        )}${nf.vis === 'public' ? `<p class="muted" style="margin:6px 0 0">코드 없이 누구나 들어올 수 있어요. ${nf.start === 'now' ? '피우면 바로 모닥불로 들어가요. ' : ''}이 방의 글은 종료 후 3일 뒤에 사라지고, 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>` : ''}`
       : '<p class="muted" style="margin:10px 0 0">초대 링크로 부른 친구만 들어올 수 있어요.</p>'
   }
   <p class="muted" style="margin:10px 0 0">오늘 개설 ${API.enabled ? roomQuotaText() : roomsMadeToday()}/3 · 동시에 2개까지</p>

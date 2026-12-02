@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 공유방 대화: 글 한 줄 1~300자, 사용자당 3초에 3건·같은 글 30초 연속 금지(결정 #61, `ChatRate`), 보낸 글은 삭제·수정하지 않는다(결정 #53).
- * 참여 중이고 보관 동의를 한 사람만 읽고 쓸 수 있다. 쓰기는 열린(OPEN) 방에서만, 읽기는 종료 후 보관 7일 동안도 된다.
+ * 참여 중이고 보관 동의를 한 사람만 읽고 쓸 수 있다. 쓰기는 열린(OPEN) 방에서만, 읽기는 종료 후 보관 3일 동안도 된다.
  */
 @Service
 public class RoomMessageService {
@@ -82,7 +82,7 @@ public class RoomMessageService {
         return new ReadResponse(roomId, at);
     }
 
-    /** 방이 있고(보관 7일이 안 지났고) 내가 참여 중이며 보관 동의를 했을 때만 방 행을 돌려준다 */
+    /** 방이 있고(보관 3일이 안 지났고) 내가 참여 중이며 보관 동의를 했을 때만 방 행을 돌려준다 */
     /** 모닥불 참여자 명단 (결정 #92). 참여 중이면 보관 동의 전에도 볼 수 있다(모닥불 둘레의 사람은 대화가 아니다) */
     public List<RoomParticipantResponse> participants(long userId, long roomId) {
         visible(roomId, userId, clock.instant());

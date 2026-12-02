@@ -9,6 +9,7 @@ function bookColor(t) {
 // 공통 날짜·시간 표시
 const hhmm = (ts) => new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
 const DAY = 864e5;
+const KEEP_DAYS = 3; // 끝난 공유방 보관 일수. 서버(BoardService.KEEP)와 같아야 한다 (결정 #128)
 const mmdd = (ts) => {
   const [, m, d] = new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }).split('-');
   return +m + '.' + d;

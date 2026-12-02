@@ -301,7 +301,7 @@ function fakeServer() {
         const me = r.parts.find((p) => p.uid === user.id), live = r.parts.filter((p) => !p.left);
         const closed = r.closedAt || r.closeAt;
         return { id: r.id, kind: r.kind, title: r.title, isbn: r.isbn || null, status: roomStatus(r), openAt: iso(r.openAt), closeAt: iso(r.closeAt), closedAt: iso(r.closedAt),
-          deleteAt: roomStatus(r) === 'CLOSED' ? iso(closed + 7 * 86400000) : null, participants: live.length, maxParticipants: r.max, mine: r.parts[0].uid === user.id,
+          deleteAt: roomStatus(r) === 'CLOSED' ? iso(closed + 3 * 86400000) : null, participants: live.length, maxParticipants: r.max, mine: r.parts[0].uid === user.id,
           joined: !!me && !me.left, agreed: !!me && !me.left && !!me.agreed,
           unread: !!me && !me.left && !!me.agreed && (r.msgs || []).some((x) => x.uid !== user.id && x.at > (me.lastRead || 0)), alarm: !!(me && !me.left && me.alarm),
           ownerNickname: Object.values(users).find((u) => u.id === r.parts[0].uid).nickname, visibility: r.vis || 'INVITE',

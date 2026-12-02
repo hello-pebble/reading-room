@@ -246,7 +246,7 @@ function rcSpoilBar(n) {
 function rcBand(n) {
   if (n.kind !== 'CLOSED') return '';
   const left = roomLeft(n),
-    k = Math.max(0.3, Math.min(1, left / 7));
+    k = Math.max(0.3, Math.min(1, left / KEEP_DAYS));
   const act = n.done
     ? '<span class="muted">내 서재로 가져옴 ✓</span>'
     : rcEmpty(n)
@@ -344,7 +344,7 @@ function rcInfoHtml(n, split) {
     a += `<button style="width:100%;margin-top:6px;color:var(--danger)" data-act="closeRoom" data-id="${n.id}">${n.kind === 'SOON' ? '모닥불 취소' : '일찍 끝내기'}</button>`;
   if (n.kind === 'OPEN' && (n.agreed || n.mine) && !API.enabled)
     tl = `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer">테스트 도구</summary><div class="row wrap" style="margin-top:8px">${n.agreed && n.rtype !== 'OWN' ? `<button data-act="rcTest" data-id="${n.id}" data-v="sofa">이 책을 소파에 올리기</button><button data-act="rcTest" data-id="${n.id}" data-v="page">내 쪽 +30쪽</button>` : ''}${n.agreed ? `<button data-act="rcTest" data-id="${n.id}" data-v="msg">새 글 도착시키기</button>` : ''}${n.mine ? `<button data-act="friendIn" data-id="${n.id}">친구 1명 들어오기</button>` : ''}</div><p class="muted">친구는 정원이 차면 더 들어올 수 없어요.</p></details>`;
-  const tail = '<p class="muted" style="margin-top:10px">공유방 기록은 종료 후 7일 동안만 보관돼요.</p>';
+  const tail = '<p class="muted" style="margin-top:10px">공유방 기록은 종료 후 3일 동안만 보관돼요.</p>';
   return split ? [h + tl + tail, a] : h + a + tl + tail;
 }
 function roomPanel(id) {
@@ -368,7 +368,7 @@ function roomPanel(id) {
     return (
       head(t) +
       roomCard(n, true, true) +
-      `<div class="card"><b>들어가기 전에</b><p style="margin:6px 0 0">이 방의 글은 종료 후 7일 뒤에 사라져요. 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>${rcSpoil(n) ? '<p class="rspoil">📖 아직 읽지 않은 책이에요. 대화에 줄거리나 결말이 나올 수 있어요. 들어가서 내용을 보고 "나중에 읽을 책"에 담을 수도 있어요.</p>' : ''}</div><div class="foot"><div class="row"><button class="grow" data-act="rcNo">취소</button><button class="primary grow" data-act="rcAgree" data-id="${n.id}">동의하고 들어가기</button></div></div>`
+      `<div class="card"><b>들어가기 전에</b><p style="margin:6px 0 0">이 방의 글은 종료 후 3일 뒤에 사라져요. 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>${rcSpoil(n) ? '<p class="rspoil">📖 아직 읽지 않은 책이에요. 대화에 줄거리나 결말이 나올 수 있어요. 들어가서 내용을 보고 "나중에 읽을 책"에 담을 수도 있어요.</p>' : ''}</div><div class="foot"><div class="row"><button class="grow" data-act="rcNo">취소</button><button class="primary grow" data-act="rcAgree" data-id="${n.id}">동의하고 들어가기</button></div></div>`
     );
   } // RC-03
   const tab = VIEW === 'shared' ? 'chat' : panelView.tab || 'chat'; // 모닥불 장면의 대화창은 항상 대화만 (참여자·방 정보는 별도 모달)

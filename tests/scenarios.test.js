@@ -1708,7 +1708,7 @@ test('공개 방을 지금 피우면 초대 창 없이 바로 모닥불로 들�
   a.ev(`openV('fire:new')`);
   a.click('#panel [data-act=rkind][data-v=OWN]');
   a.click('#panel [data-act=rvis][data-v=public]');
-  assert.match(text(a, 'panel'), /종료 후 7일 뒤에 사라지고/, '보관 안내는 피우기 전에 보인다');
+  assert.match(text(a, 'panel'), /종료 후 3일 뒤에 사라지고/, '보관 안내는 피우기 전에 보인다');
   a.click('#panel [data-act=rcreate]');
   await settle();
   await settle();
@@ -1843,7 +1843,7 @@ test('서버 모닥불 상태는 서버 값: 화면 시계로 열림·종료를 
   await settle();
   assert.equal(n().kind, 'CLOSED');
   assert.equal(a.ev('VIEW'), 'village', '광장으로 돌아온다');
-  assert.equal(n().deleteAt, room.closedAt + 7 * 86400e3, '보관 기한은 서버가 준 값');
+  assert.equal(n().deleteAt, room.closedAt + 3 * 86400e3, '보관 기한은 서버가 준 값');
   fin(a);
 });
 
@@ -3644,5 +3644,46 @@ test('스탠드 알림: 서버에 푸시 키가 없어 구독이 안 올라가�
   a.ev(`S.session={status:'NEEDS_CONFIRM',startedAt:Date.now()-4*3600000,lastCheckAt:Date.now()-4*3600000}`);
   a.ev('fireDue()');
   assert.deepEqual(made, ['확인이 필요해요']);
+  fin(a);
+});
+
+test('스탠드 창 알림 문구: 서버 푸시 구독이 올라가면 "창을 닫아도 와요", 아니면 "페이지를 열어 둘 때 와요"로 보인다', async () => {
+  const { a } = await bookApp(readingSeed);
+  pushStubs(a);
+  const N = function () { this.close = () => {}; };
+  N.permission = 'granted';
+  a.w.Notification = N;
+  a.ev(`S.onboard=0; S.session={status:'RUNNING',startedAt:Date.now()-5*60000,lastCheckAt:Date.now()-5*60000}; openF('lamp')`);
+  assert.equal(a.ev('panelOpen'), 'lamp');
+  assert.match(text(a, 'panel'), /이 페이지를 열어 둘 때 와요/, '구독이 없으면 열어 둘 때만 온다고 알린다');
+  await a.ev('ensurePush()');
+  assert.match(text(a, 'panel'), /창을 닫아도 와요/, '구독이 올라가면 열려 있는 창이 바로 바뀐다');
+  assert.doesNotMatch(text(a, 'panel'), /열어 둘 때 와요/);
+  a.ev('pushActive=false; renderPanel()');
+  assert.match(text(a, 'panel'), /이 페이지를 열어 둘 때 와요/, '구독이 없어지면 다시 원래 문구');
+  fin(a);
+});
+
+test('가져오기 마감 띠: 불 크기는 보관 기간(3일) 대비 남은 일수에 비례한다 — 막 끝난 방이 가장 크다 (결정 #128)', () => {
+  const a = load();
+  assert.equal(a.ev('KEEP_DAYS'), 3, '화면의 보관 일수는 서버(BoardService.KEEP)와 같은 3일');
+  const font = (days) => a.ev(`rcBand({kind:'CLOSED',done:true,id:'t',deleteAt:Date.now()+${days}*DAY-1000})`).match(/font-size:(\d+)px/)[1];
+  assert.equal(font(3), '30', '3일 남음 = 가장 큰 불');
+  assert.equal(font(2), '25');
+  assert.equal(font(1), '19', '하루 남으면 가장 작은 쪽');
+  fin(a);
+});
+
+test('60분 확인 배너: 서버 연결 모드에서는 "(알림 예시)" 설명 문구를 붙이지 않고, 프로토타입은 그대로 둔다', async () => {
+  const old = Date.now() - 61 * 60000;
+  const proto = load();
+  proto.ev(`S.session={status:'RUNNING',startedAt:${old},lastCheckAt:${old}}; renderNotice()`);
+  assert.match(text(proto, 'notice'), /아직 읽고 있어요\?.*\(알림 예시\)/, '프로토타입은 알림이 실제로 오지 않을 수 있어 설명을 둔다');
+  fin(proto);
+  const { a } = await bookApp(readingSeed);
+  a.ev(`S.session={status:'RUNNING',startedAt:${old},lastCheckAt:${old}}; renderNotice()`);
+  assert.match(text(a, 'notice'), /아직 읽고 있어요\?/);
+  assert.doesNotMatch(text(a, 'notice'), /알림 예시/, '서버 연결 모드에는 진짜 알림이 있다');
+  assert.ok(a.doc.querySelector('#notice [data-n=cont]') && a.doc.querySelector('#notice [data-n=stop]'), '[계속]·[스탠드 끄기] 버튼은 그대로');
   fin(a);
 });

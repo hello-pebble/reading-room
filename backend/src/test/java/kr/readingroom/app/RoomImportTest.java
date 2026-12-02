@@ -64,7 +64,7 @@ class RoomImportTest extends ApiTestBase {
 
     @Autowired RoomOpenNotifier notifier;
 
-    /** 가져오기 마감 D-1: 종료 후 6일째, 아직 안 가져온 동의한 참여자에게만 한 번 */
+    /** 가져오기 마감 D-1: 종료 후 2일째, 아직 안 가져온 동의한 참여자에게만 한 번 */
     @Test
     void expiryPushGoesOnceToParticipantsWhoCanStillImport() throws Exception {
         long a = newUser("alice"), b = newUser("bobby"), c = newUser("carol"), d = newUser("daisy"), e = newUser("emily");
@@ -80,11 +80,11 @@ class RoomImportTest extends ApiTestBase {
         dsl.execute("insert into book_room_archive(user_id, book_id, room_id, room_title, opened_at, closed_at, snapshot, imported_at) values (?, ?, ?, 't', now(), now(), '{}'::jsonb, now())", b, bookB, r.id());   // b는 이미 가져왔다
         java.time.Instant closed = kr.readingroom.app.common.Db.instant(dsl.fetchOne("select closed_at from shared_room where id = ?", r.id()), "closed_at");
 
-        clock.set(closed.plus(Duration.ofDays(6)).minusSeconds(2).toString());
-        assertThat(notifier.runExpiring()).isEmpty();                    // 6일이 되기 전에는 아무도 받지 않는다
+        clock.set(closed.plus(Duration.ofDays(2)).minusSeconds(2).toString());
+        assertThat(notifier.runExpiring()).isEmpty();                    // 2일이 되기 전에는 아무도 받지 않는다
         assertThat(pushes.sent).isEmpty();
 
-        clock.set(closed.plus(Duration.ofDays(6)).toString());
+        clock.set(closed.plus(Duration.ofDays(2)).toString());
         assertThat(notifier.runExpiring()).extracting(t -> t.userId()).containsExactlyInAnyOrder(a, c);   // b 가져옴, d 나감, e 동의 안 함
         assertThat(pushes.sent).extracting(s -> s.to().userId()).containsExactlyInAnyOrder(a, c);
         var m = pushes.sent.get(0).message();
@@ -100,7 +100,7 @@ class RoomImportTest extends ApiTestBase {
         Room late = roomWith(m("kind", "OWN"), a, noBook(c));
         say(c, late, "늦은 글", null);
         end(a, late);
-        clock.set(clock.instant().plus(Duration.ofDays(7)).toString());
+        clock.set(clock.instant().plus(Duration.ofDays(3)).toString());
         assertThat(notifier.runExpiring()).isEmpty();
     }
 
@@ -248,7 +248,7 @@ class RoomImportTest extends ApiTestBase {
         mvc.perform(post("/rooms/" + r.id() + "/import")).andExpect(status().isUnauthorized());
         mvc.perform(DELETE(b, "/rooms/" + r.id() + "/participants/me")).andExpect(status().isNoContent());
         mvc.perform(POST(b, "/rooms/" + r.id() + "/import", Map.of())).andExpect(status().isForbidden());                  // 나간 사람
-        clock.set("2026-11-24T05:59:59Z");                                                                                 // 마감(종료 06:00 + 7일) 직전까지
+        clock.set("2026-11-20T05:59:59Z");                                                                                 // 마감(종료 06:00 + 3일) 직전까지
         mvc.perform(POST(a, "/rooms/" + r.id() + "/import", Map.of())).andExpect(status().isCreated());
         // 대화가 없는 방, 마감이 지난 방
         Room empty = roomWith(m("kind", "OWN", "hours", 1, "bookId", ba), a, Map.of());
@@ -257,7 +257,7 @@ class RoomImportTest extends ApiTestBase {
         Room late = roomWith(m("kind", "OWN", "hours", 1), a, Map.of());
         say(a, late, "마지막", null);
         clock.advance(Duration.ofDays(8));
-        mvc.perform(POST(a, "/rooms/" + late.id() + "/import", m("bookId", ba))).andExpect(status().isNotFound());          // 보관 7일이 지났다
+        mvc.perform(POST(a, "/rooms/" + late.id() + "/import", m("bookId", ba))).andExpect(status().isNotFound());          // 보관 3일이 지났다
     }
 
     @Test
@@ -315,7 +315,7 @@ class RoomImportTest extends ApiTestBase {
         assertThrows(Exception.class, () -> insert(a, b2, 78, "방", "\"문자열\""));
         assertThrows(Exception.class, () -> insert(a, 9999, 78, "방", "{}"));                                              // 없는 책
         assertThrows(Exception.class, () -> insert(9999, b2, 78, "방", "{}"));
-        insert(a, b2, 78, "방", "{}");                                                                                      // 방이 없어도(7일 뒤 삭제) 기록은 남는다 — room_id에는 외래키가 없다
+        insert(a, b2, 78, "방", "{}");                                                                                      // 방이 없어도(3일 뒤 삭제) 기록은 남는다 — room_id에는 외래키가 없다
         dsl.execute("delete from book where id = ?", b1);                                                                   // 책이 지워지면 기록도 함께
         assertThat(dsl.fetchOne("select count(*) as n from book_room_archive").get("n", Integer.class)).isEqualTo(1);
     }

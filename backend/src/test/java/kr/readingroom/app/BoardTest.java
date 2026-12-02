@@ -4,7 +4,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.Test;
 
-/** 마을 게시판 읽기: 내 방만, 상태는 시각으로 계산, 종료 방은 7일만 (기준 시각 2026-11-17T03:00:00Z) */
+/** 마을 게시판 읽기: 내 방만, 상태는 시각으로 계산, 종료 방은 3일만 (기준 시각 2026-11-17T03:00:00Z) */
 class BoardTest extends ApiTestBase {
     int seq = 0;
 
@@ -53,9 +53,9 @@ class BoardTest extends ApiTestBase {
                 .andExpect(jsonPath("$[1].title").value("곧")).andExpect(jsonPath("$[1].status").value("SCHEDULED"))
                 .andExpect(jsonPath("$[1].deleteAt").doesNotExist())
                 .andExpect(jsonPath("$[2].status").value("CLOSED")).andExpect(jsonPath("$[3].status").value("CLOSED"))
-                .andExpect(jsonPath("$[2].title").value("일찍 끝")).andExpect(jsonPath("$[2].deleteAt").value("2026-11-24T02:30:00Z"))
-                .andExpect(jsonPath("$[3].title").value("시간 지남")).andExpect(jsonPath("$[3].deleteAt").value("2026-11-24T02:00:00Z"));
-        clock.set("2026-11-24T02:10:00Z");
+                .andExpect(jsonPath("$[2].title").value("일찍 끝")).andExpect(jsonPath("$[2].deleteAt").value("2026-11-20T02:30:00Z"))
+                .andExpect(jsonPath("$[3].title").value("시간 지남")).andExpect(jsonPath("$[3].deleteAt").value("2026-11-20T02:00:00Z"));
+        clock.set("2026-11-20T02:10:00Z");
         mvc.perform(GET(a, "/rooms?status=CLOSED")).andExpect(jsonPath("$.length()").value(3))   // 시간 지남은 사라지고, 지금·곧은 그사이 끝나 지난 방이 된다
                 .andExpect(jsonPath("$[0].title").value("곧")).andExpect(jsonPath("$[1].title").value("지금")).andExpect(jsonPath("$[2].title").value("일찍 끝"));
     }

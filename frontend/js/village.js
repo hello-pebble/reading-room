@@ -56,7 +56,7 @@ const VIL = { X: 36, Y: 27, minX: 1.2, minZ: 3.4, start: [4.0, 4.0], home: [4.0,
 const vilOrder = () =>
   [...S.news]
     .filter((n) => n.kind !== 'CLOSED')
-    .sort((a, b) => (a.kind === 'OPEN' ? 0 : 1) - (b.kind === 'OPEN' ? 0 : 1)); // 종료된 방은 마을에 모닥불이 없고 게시판(지난 방)에만 7일 남는다
+    .sort((a, b) => (a.kind === 'OPEN' ? 0 : 1) - (b.kind === 'OPEN' ? 0 : 1)); // 종료된 방은 마을에 모닥불이 없고 게시판(지난 방)에만 3일 남는다
 const vilList = () =>
   vilOrder().map((n) => ({
     unread: rcUnread(n),
@@ -283,7 +283,7 @@ function boardPanel() {
     '<button class="primary" data-act="newRoom" style="width:100%;margin-top:10px">모닥불 피우기</button>' +
     friendsButtonHtml() + // 서버 연결 모드에서만 (결정 #107)
     joinCodeHtml() +
-    '<p class="muted" style="margin-top:10px">공유방 기록은 종료 후 7일 동안만 보관돼요. 모닥불이 작아지다 꺼지면 사라져요.</p>'
+    '<p class="muted" style="margin-top:10px">공유방 기록은 종료 후 3일 동안만 보관돼요. 모닥불이 작아지다 꺼지면 사라져요.</p>'
   );
 }
 // ===== 마을 광장: 방에 들어가지 않고 하는 짧은 대화. 하루 뒤 사라진다 =====

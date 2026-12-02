@@ -133,7 +133,7 @@ function sharedRoomAction(act, b) {
     if (API.enabled) {
       const camp = VIEW === 'shared' && CAMP_ID === n.id;
       serverRoomAct(n, 'close', () => {
-        toast(n.kind === 'SOON' ? '모닥불을 취소했어요' : '모닥불을 일찍 껐어요. 마을 게시판에 7일 동안 남아요');
+        toast(n.kind === 'SOON' ? '모닥불을 취소했어요' : '모닥불을 일찍 껐어요. 마을 게시판에 3일 동안 남아요');
         if (camp) endCampToPlaza(0);
         closePanel();
       });
@@ -145,8 +145,8 @@ function sharedRoomAction(act, b) {
     } else {
       n.kind = 'CLOSED';
       n.closesAt = Date.now();
-      n.deleteAt = Date.now() + 7 * DAY;
-      toast('모닥불을 일찍 껐어요. 마을 게시판에 7일 동안 남아요');
+      n.deleteAt = Date.now() + KEEP_DAYS * DAY;
+      toast('모닥불을 일찍 껐어요. 마을 게시판에 3일 동안 남아요');
       if (VIEW === 'shared' && CAMP_ID === n.id) {
         const m = recordCampTime(n, Date.now());
         endCampToPlaza(m);
@@ -230,12 +230,12 @@ function sharedRoomAction(act, b) {
 
 function fireSharedRoomsDue() {
   if (API.enabled) return serverRoomsDue(); // 서버 방의 상태·보관 기한은 서버가 정한다 (rooms.js)
-  // 종료 후 7일이 지난 공유방은 사라진다 (가져온 기록은 내 서재에 남는다)
-  // 내가 만든 모닥불은 기간이 끝나면 종료되고, 그때부터 7일 보관된다
+  // 종료 후 3일이 지난 공유방은 사라진다 (가져온 기록은 내 서재에 남는다)
+  // 내가 만든 모닥불은 기간이 끝나면 종료되고, 그때부터 3일 보관된다
   S.news.forEach((n) => {
     if (n.kind === 'OPEN' && n.closesAt && Date.now() >= n.closesAt) {
       n.kind = 'CLOSED';
-      n.deleteAt = Date.now() + 7 * DAY;
+      n.deleteAt = Date.now() + KEEP_DAYS * DAY;
       if (VIEW === 'shared' && CAMP_ID === n.id) {
         const m = recordCampTime(n, n.closesAt);
         campSince = 0;

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import kr.readingroom.app.room.RoomOpenNotifier;
 import kr.readingroom.app.room.RoomOpenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** 공유방 개방·종료 배치 (기준 시각 2026-11-17T03:00:00Z). 방은 08:00Z에 열려 몇 시간 뒤 닫힌다. */
 class RoomOpenBatchTest extends ApiTestBase {
     @Autowired RoomOpenService openings;
+    @Autowired RoomOpenNotifier notifier;
 
     Map<String, Object> m(Object... kv) {
         Map<String, Object> b = new HashMap<>();
@@ -44,6 +46,33 @@ class RoomOpenBatchTest extends ApiTestBase {
 
     Object notifiedAt(Room r) {
         return dsl.fetchOne("select open_notified_at from shared_room where id = ?", r.id()).get(0);
+    }
+
+    @Test
+    void openPushGoesToEveryDeviceOfTargetsOnceAndDropsGoneSubscriptions() throws Exception {
+        long a = newUser("alice"), b = newUser("bobby"), c = newUser("carol");
+        Room r = scheduled(a, b, c);
+        alarm(b, r);                                                  // c는 알림을 안 켰다
+        for (long u : new long[] {a, b, c}) mvc.perform(POST(u, "/me/push-subscription", Map.of("endpoint", "https://push.example/" + u, "keys", Map.of("p256dh", "k", "auth", "s")))).andExpect(status().isOk());
+        mvc.perform(POST(b, "/me/push-subscription", Map.of("endpoint", "https://push.example/b2", "keys", Map.of("p256dh", "k", "auth", "s")))).andExpect(status().isOk());
+        pushes.goneEndpoints.add("https://push.example/b2");          // 410
+
+        clock.set("2026-11-17T07:59:59Z");
+        assertThat(notifier.run()).isEmpty();
+        assertThat(pushes.sent).isEmpty();
+
+        clock.set("2026-11-17T08:00:00Z");
+        assertThat(notifier.run()).hasSize(2);
+        assertThat(pushes.sent).extracting(s -> s.to().userId()).containsExactlyInAnyOrder(a, b, b);   // b는 기기 두 대
+        var m = pushes.sent.get(0).message();
+        assertThat(m.type()).isEqualTo("ROOM_OPEN");
+        assertThat(m.title()).isEqualTo("이야기방이 열렸어요");
+        assertThat(m.screen()).isEqualTo("WINDOW");
+        assertThat(m.refId()).isEqualTo(r.id());
+        assertThat(dsl.fetchOne("select count(*) from push_subscription where user_id = ?", b).get(0, Integer.class)).isEqualTo(1);   // 만료 기기 삭제
+
+        notifier.run();
+        assertThat(pushes.sent).hasSize(3);                           // 다시 돌려도 두 번 보내지 않는다
     }
 
     @Test

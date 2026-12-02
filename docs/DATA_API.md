@@ -302,7 +302,7 @@ sync();
 
 공유방·마을 서버는 개설부터 가져오기·머문 시간·참여자 명단·공개 범위까지, 접속 인원은 SSE까지 구현됐다. 아래는 남은 일과 정하지 않은 점이다.
 
-- **개방 알림 실제 전송**: 개방·종료 배치(`RoomOpenService`·`RoomOpenBatch`, 결정 #64)는 알릴 대상을 `open_notified_at`으로 한 번만 고르고 로그만 남긴다. 남은 것: `PushSender` 메시지를 방 개방용으로 일반화 → VAPID 실발송.
+- **개방 알림 전송**: 개방·종료 배치(`RoomOpenBatch` → `RoomOpenNotifier`, 결정 #64·#126)는 `RoomOpenService`가 `open_notified_at`으로 한 번만 고른 대상에게 `PushDispatcher`로 푸시를 보낸다(`type` `ROOM_OPEN`, `screen` `WINDOW`, `refId` 방 id; 스탠드 알림도 같은 `PushDispatcher`). 전송은 트랜잭션 밖이고, 만료 기기는 지운다. 지금 `PushSender` 구현은 로그뿐이다. 남은 것: 가져오기 마감 D-1 푸시 → VAPID 실발송.
 - **마을 정원**: 접속 인원(`GET /plaza/presence`, 결정 #91·#94)은 세기만 하고 정원으로 막지 않는다(결정 #110). 서버를 여러 대로 늘릴 때 명단 공유는 아직 없다.
 - **만들지 않기로 한 것**: 가져오기 마감 D-1 알림·자동 가져오기, 이웃 접속 상태.
 - **알아 둘 동작**: 방을 지우는 배치(결정 #66)에서 글·참여자·알림은 `ON DELETE CASCADE`로 함께 지워지고 `room_open_log`·`book_room_archive`·`camp_stay`는 남는다. 퇴장을 못 부른 모닥불 입장 행은 다음 입장 때 지워진다(사용자당 하나).

@@ -22,6 +22,8 @@ public class RoomOpenBatch {
         try {
             var targets = notifier.run();
             if (!targets.isEmpty()) log.info("공유방 개방 알림 대상 {}명", targets.size());
+            var expiring = notifier.runExpiring();
+            if (!expiring.isEmpty()) log.info("가져오기 마감 알림 대상 {}명", expiring.size());
         } catch (RuntimeException e) {
             log.warn("공유방 개방 배치 실패: {}", e.toString());
         }

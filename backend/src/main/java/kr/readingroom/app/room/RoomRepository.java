@@ -89,6 +89,26 @@ public class RoomRepository {
     }
 
     /**
+     * 가져오기 마감 D-1 대상을 선점(expire_notified_at 채움)하고 돌려준다. 끝난 지 {@code endedBefore} 이전인 방을 한 번만 잡는다.
+     * 끝난 시각이 {@code staleBefore} 이후(아직 보관 중)인 방만 알리고, 그 방에서 아직 가져올 수 있는 사람(참여 중, 보관 동의, 아직 안 가져옴)만 대상이다.
+     * 대화가 없는 방은 가져올 것이 없어 알리지 않는다. 지났거나 대상이 없는 방은 표시만 한다.
+     */
+    public Result<Record> claimExpiring(Instant now, Instant endedBefore, Instant staleBefore) {
+        return dsl.fetch("""
+                with c as (
+                    update shared_room r set expire_notified_at = ?::timestamptz
+                    where r.expire_notified_at is null and coalesce(r.closed_at, r.close_at) <= ?::timestamptz
+                    returning r.id, r.title, (coalesce(r.closed_at, r.close_at) > ?::timestamptz) as announce
+                )
+                select c.id as room_id, c.title, p.user_id from c
+                  join room_participant p on p.room_id = c.id and p.left_at is null and p.agreed_at is not null
+                where c.announce
+                  and exists (select 1 from room_message m where m.room_id = c.id)
+                  and not exists (select 1 from book_room_archive a where a.room_id = c.id and a.user_id = p.user_id)""",
+                now.toString(), endedBefore.toString(), staleBefore.toString());
+    }
+
+    /**
      * 끝난 지 보관 기간이 지난 방을 지운다: 일찍 끝낸 방은 closed_at, 아니면 close_at이 {@code endedBefore} 이전(같은 시각 포함)인 방.
      * 글·참여자·알림은 외래키(ON DELETE CASCADE)로 함께 지워진다. 개설 기록(room_open_log)·가져온 기록(book_room_archive)·머문 시간(camp_stay)은 남는다.
      */

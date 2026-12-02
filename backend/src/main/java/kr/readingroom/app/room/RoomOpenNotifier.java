@@ -25,4 +25,12 @@ public class RoomOpenNotifier {
             dispatcher.sendToUser(t.userId(), new PushSender.Message("ROOM_OPEN", "이야기방이 열렸어요", t.title(), "WINDOW", t.roomId()));
         return targets;
     }
+
+    /** 가져오기 마감 D-1: 종료 후 6일째, 아직 안 가져온 참여자에게 한 번 */
+    public List<RoomOpenService.ExpireTarget> runExpiring() {
+        var targets = openings.claimExpiring();
+        for (var t : targets)
+            dispatcher.sendToUser(t.userId(), new PushSender.Message("ROOM_EXPIRE", "내일 사라져요", "『" + t.title() + "』 대화를 내 서재로 가져오세요.", "WINDOW", t.roomId()));
+        return targets;
+    }
 }

@@ -194,8 +194,9 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
-| POST | `/me/push-subscription` | 알림 권한을 허용한 기기의 구독 정보 저장. 같은 endpoint면 덮어쓴다 (멱등) |
-| DELETE | `/me/push-subscription` | 구독 해제 |
+| GET | `/me/push-key` | 화면이 푸시를 구독할 때 쓰는 VAPID **공개키** `{publicKey}`(개인키는 내보내지 않는다, 결정 #126). 키가 없으면 503 `PUSH_NOT_CONFIGURED`. 로그인 필요 |
+| POST | `/me/push-subscription` | 알림 권한을 허용한 기기의 구독 정보 저장. 같은 endpoint면 덮어쓴다 (멱등). 화면은 알림을 허용한 기기에서 로그인할 때마다 올린다(`push.js`, 같은 기기에서 계정이 바뀌면 이 계정으로 옮겨 온다) |
+| DELETE | `/me/push-subscription` | 구독 해제. 화면은 로그아웃할 때 이 기기의 구독을 지운다 |
 | PUT | `/rooms/{id}/alarm` | 공유방 알림 켜기 (`room_alarm` 생성). 이미 있으면 200. **구현**: 새로 켜면 201, 응답 `{roomId, alarm:true}`. **참여 중인 사람만**(403 `NOT_PARTICIPANT`), **아직 열리지 않은(`SCHEDULED`) 방만**(열린 방은 409 `ROOM_ALREADY_OPEN`, 끝난 방은 410 `ROOM_CLOSED`), 없거나 보관 7일이 지난 방은 404. 실제 개방 푸시는 개방 배치가 보낸다(아직 없음). `GET /rooms` 응답의 `alarm`으로 켜짐 상태를 안다 |
 | DELETE | `/rooms/{id}/alarm` | 공유방 알림 끄기. **구현**: 204. 켜 둔 적이 없어도 204(멱등), 방이 없으면 404 |
 
@@ -303,7 +304,7 @@ sync();
 
 공유방·마을 서버는 개설부터 가져오기·머문 시간·참여자 명단·공개 범위까지, 접속 인원은 SSE까지 구현됐다. 아래는 남은 일과 정하지 않은 점이다.
 
-- **개방 알림 전송**: 개방·종료 배치(`RoomOpenBatch` → `RoomOpenNotifier`, 결정 #64·#126)는 `RoomOpenService`가 `open_notified_at`으로 한 번만 고른 대상에게 `PushDispatcher`로 푸시를 보낸다(`type` `ROOM_OPEN`, `screen` `WINDOW`, `refId` 방 id; 스탠드 알림도 같은 `PushDispatcher`). 전송은 트랜잭션 밖이고, 만료 기기는 지운다. 같은 배치가 가져오기 마감 D-1(`ROOM_EXPIRE`)도 보낸다. `PushSender` 구현 `WebPushSender`가 VAPID 키(환경변수)가 있으면 실제로 보내고 없으면 로그만 남긴다. 남은 것(화면): 서비스 워커로 푸시를 받아 알림을 띄우고 누르면 `screen` 창을 여는 것, 알림 허용 뒤 `POST /me/push-subscription`으로 구독을 올리는 것.
+- **개방 알림 전송**: 개방·종료 배치(`RoomOpenBatch` → `RoomOpenNotifier`, 결정 #64·#126)는 `RoomOpenService`가 `open_notified_at`으로 한 번만 고른 대상에게 `PushDispatcher`로 푸시를 보낸다(`type` `ROOM_OPEN`, `screen` `WINDOW`, `refId` 방 id; 스탠드 알림도 같은 `PushDispatcher`). 전송은 트랜잭션 밖이고, 만료 기기는 지운다. 같은 배치가 가져오기 마감 D-1(`ROOM_EXPIRE`)도 보낸다. `PushSender` 구현 `WebPushSender`가 VAPID 키(환경변수)가 있으면 실제로 보내고 없으면 로그만 남긴다. 화면(결정 #126): 서비스 워커 `sw.js`(사이트 루트, jar의 `static/sw.js`)가 푸시를 받아 알림을 띄운다. 알림 tag는 페이지를 열어 둔 동안의 알림(`app.js notify`)과 맞춰 같은 알림이 두 번 뜨지 않게 한다(`CHECK`→`check`, `CONFIRM`→`confirm`, `ROOM_OPEN`→`room-{refId}`, `ROOM_EXPIRE`→`expire-{refId}`). 알림을 누르면 열려 있는 창에는 메시지로, 없으면 `/#open={screen}`으로 새 창을 열어 `screen`(`LAMP`→스탠드 창, `WINDOW`→창문)을 연다. 구독은 `push.js`가 알림을 허용한 기기에서 로그인할 때(그리고 방금 허용했을 때) 올린다.
 - **마을 정원**: 접속 인원(`GET /plaza/presence`, 결정 #91·#94)은 세기만 하고 정원으로 막지 않는다(결정 #110). 서버를 여러 대로 늘릴 때 명단 공유는 아직 없다.
 - **만들지 않기로 한 것**: 가져오기 마감 D-1 알림·자동 가져오기, 이웃 접속 상태.
 - **알아 둘 동작**: 방을 지우는 배치(결정 #66)에서 글·참여자·알림은 `ON DELETE CASCADE`로 함께 지워지고 `room_open_log`·`book_room_archive`·`camp_stay`는 남는다. 퇴장을 못 부른 모닥불 입장 행은 다음 입장 때 지워진다(사용자당 하나).

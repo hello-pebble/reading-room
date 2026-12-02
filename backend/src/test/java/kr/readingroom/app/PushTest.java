@@ -59,6 +59,12 @@ class PushTest extends ApiTestBase {
         mvc.perform(as(u, delete("/me/push-subscription"))).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void publicKeyAnswers503WhenVapidKeysAreNotSet() throws Exception {
+        long u = newUser("alice");
+        mvc.perform(GET(u, "/me/push-key")).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("PUSH_NOT_CONFIGURED"));
+    }
+
     // ---- 60분 확인 ----
 
     @Test

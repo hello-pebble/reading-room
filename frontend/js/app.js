@@ -21,6 +21,7 @@ function askNotify() {
   if (!('Notification' in window)) return Promise.resolve();
   return Promise.resolve(Notification.requestPermission()).then(() => {
     if (panelOpen) renderPanel();
+    ensurePush(); // 방금 허용했으면 서버 푸시 구독도 올린다 (push.js)
   });
 }
 function notify(title, body, tag, onclick) {

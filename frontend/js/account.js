@@ -188,6 +188,8 @@ const afterSignIn = () => {
   calReset(); // 다른 계정의 달력이 남지 않게. 이번 달은 다음 화면 그리기 때 서버에서 받는다 (calendar.js)
   return Promise.all([loadBooks(), loadSession(), loadRooms()])
     .then(() => {
+      ensurePush(); // 알림을 허용한 기기면 서버 푸시를 받게 구독을 올린다 (push.js)
+      pushOpenFromHash(); // 알림을 눌러 새로 열린 창이면 그 화면을 연다
       if (!PENDING_JOIN) return;
       const code = PENDING_JOIN;
       PENDING_JOIN = '';
@@ -469,6 +471,7 @@ async function doFindAccount(go) {
   }
 }
 async function doLogout() {
+  await dropPush(); // 토큰을 지우기 전에: 이 기기의 푸시 구독을 지운다 (push.js)
   try {
     await API.post('/auth/logout');
   } catch (e) {}

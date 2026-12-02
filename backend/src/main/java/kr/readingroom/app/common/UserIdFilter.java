@@ -40,7 +40,7 @@ public class UserIdFilter extends OncePerRequestFilter {
         // 사용자 헤더 없이 통과시킨다.
         // 책 검색은 로그인 없이 열되 BookSearchController가 IP당 1분 30번으로 제한한다(결정 #88). 로그인 요구는 아직 하지 않았다.
         // 화면 파일(GET 정적 파일)도 로그인 없이 내보낸다
-        boolean staticFile = req.getMethod().equals("GET") && (p.equals("/") || p.equals("/index.html") || p.equals("/config.js") || p.equals("/favicon.ico") || p.startsWith("/js/") || p.startsWith("/css/") || p.startsWith("/vendor/"));
+        boolean staticFile = req.getMethod().equals("GET") && (p.equals("/") || p.equals("/index.html") || p.equals("/config.js") || p.equals("/sw.js") || p.equals("/favicon.ico") || p.startsWith("/js/") || p.startsWith("/css/") || p.startsWith("/vendor/"));
         return staticFile || req.getMethod().equals("OPTIONS") || p.equals("/health") || p.equals("/books/search") || (req.getMethod().equals("GET") && p.startsWith("/rooms/invite/")) || p.startsWith("/dev/") || p.startsWith("/error")
                 || (req.getMethod().equals("POST") && (p.equals("/auth/google") || p.equals("/auth/guest") || p.equals("/auth/transfer") || p.equals("/auth/recovery")));   // 구글·게스트·이전 코드·복구 코드 로그인은 토큰을 받기 전에 부른다
     }

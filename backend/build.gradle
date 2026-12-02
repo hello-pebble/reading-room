@@ -34,7 +34,7 @@ dependencies {
 tasks.named('processResources') {
     from('../frontend') {
         into 'static'
-        include 'index.html', 'css/**', 'js/**', 'vendor/**'
+        include 'index.html', 'sw.js', 'css/**', 'js/**', 'vendor/**'
     }
 }
 

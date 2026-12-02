@@ -1,6 +1,6 @@
 package kr.readingroom.app.push;
 
-/** 웹 푸시 전송. 실제 VAPID 구현은 나중에 붙이고 지금은 로그만 남긴다 (LogPushSender). */
+/** 웹 푸시 전송. 구현은 VAPID로 실제 발송하는 WebPushSender(키가 없으면 로그만 남긴다). */
 public interface PushSender {
     enum Result { SENT, GONE, FAILED }
 

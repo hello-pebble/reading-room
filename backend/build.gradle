@@ -19,6 +19,11 @@ dependencies {
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
+    // 웹 푸시 암호화·VAPID 서명 (직접 짜지 않는다)
+    implementation 'nl.martijndwars:web-push:5.1.2'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'   // 라이브러리는 이 둘을 컴파일에 내주지 않아 직접 받는다
+    implementation 'org.apache.httpcomponents:httpcore'
+    implementation 'org.bitbucket.b_c:jose4j:0.7.9'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     // Docker 없이도 실제 PostgreSQL로 테스트한다 (Testcontainers 대체, 루트 사용자로는 실행 불가)

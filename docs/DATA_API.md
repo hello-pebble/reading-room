@@ -32,7 +32,7 @@
 | 완독·포기 | `READING` 책만 가능(이미 처리된 책이면 같은 결과로 200, `LATER`는 409). 켜진 스탠드는 같이 끄고(1분 미만은 `DISCARDED`), `NEEDS_CONFIRM`이면 409 `NEEDS_CONFIRM`. 별점 0은 해제, 한줄평 500자까지 |
 | 달력 | `streak`는 **이번 달 조회에서만 숫자**이고 지난 달은 `null`. 이번 달보다 뒤의 `month`는 400. `days`는 그 달 날짜만, `streak`는 전체 기록으로 계산. 확인용 **`GET /me/goal`**을 더했다(첫 조회 때 기본 1권 행 생성). `PUT /me/goal`이 같은 값이면 변경 기록을 늘리지 않는다. `changes`의 `at`은 한국 날짜(`YYYY-MM-DD`), 새 사용자의 첫 변경은 기본 1권에서 시작한다(`1→N`). `app_user.monthly_goal` 컬럼은 서버에 없었으므로 이관은 필요 없다 |
 | 푸시 구독 | `POST` 본문은 브라우저 `PushSubscription` 그대로(`{endpoint, keys:{p256dh, auth}}`, 평평한 모양도 허용), endpoint는 `https://`. 다른 사용자가 같은 endpoint를 저장하면 그 기기의 주인이 바뀐다. `DELETE`는 `?endpoint=` 또는 본문 `{endpoint}`로 내 구독만 지우고 없어도 204 |
-| 알림 선정 | 1분 배치(`NotificationBatch`)가 대상을 DB에서 먼저 "보냈음"으로 표시한 뒤 보낸다(`PushSender` 인터페이스, 구현은 로그만 남기는 `LogPushSender`). 60분 확인은 `last_check_at + 60분`을 **지났을 때**(정확히 60분은 아직)이고 `last_check_at` 값마다 한 번, 3시간을 넘긴 `RUNNING`은 제외. 확인 필요는 `NEEDS_CONFIRM` 전환 뒤 한 번. 보낼 기기가 없어도 선정(표시)은 되어 나중에 구독해도 지난 알림은 오지 않고, 표시 후 전송이 실패하면 다시 보내지 않는다(중복보다 누락). 전송이 `GONE`이면 구독 삭제. VAPID 키는 환경변수 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT` |
+| 알림 선정 | 1분 배치(`NotificationBatch`)가 대상을 DB에서 먼저 "보냈음"으로 표시한 뒤 보낸다(`PushSender` 인터페이스, 구현은 VAPID로 실발송하는 `WebPushSender`, 키가 없으면 로그만 남긴다. 본문은 RFC 8291 `aes128gcm` 암호화 JSON `{type,title,body,screen,refId}`, 푸시 서비스가 404·410이면 `GONE`, 그 밖의 거절·오류는 `FAILED`로 구독을 둔다). 60분 확인은 `last_check_at + 60분`을 **지났을 때**(정확히 60분은 아직)이고 `last_check_at` 값마다 한 번, 3시간을 넘긴 `RUNNING`은 제외. 확인 필요는 `NEEDS_CONFIRM` 전환 뒤 한 번. 보낼 기기가 없어도 선정(표시)은 되어 나중에 구독해도 지난 알림은 오지 않고, 표시 후 전송이 실패하면 다시 보내지 않는다(중복보다 누락). 전송이 `GONE`이면 구독 삭제. VAPID 키는 환경변수 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT` |
 | 배치 | 구현: 10분(`SessionBatch`, 3시간 초과 → `NEEDS_CONFIRM`), 1분(`NotificationBatch`, 60분 확인·확인 필요 푸시). `app.scheduling.enabled=false`로 끌 수 있다. 1시간(`PlazaBatch`, 24시간이 지난 광장 글 삭제). 나머지 배치(공유방 개방·종료·D-1 알림)는 없음 |
 | 테스트 | `backend/`의 `./gradlew test` (실제 PostgreSQL: Docker 없으면 zonky embedded-postgres, 루트 사용자는 `TEST_DATABASE_URL`로 외부 DB 지정). 시간대가 달라도 같은 결과임을 `-Dtest.tz=America/Los_Angeles`로도 확인 |
 
@@ -275,7 +275,7 @@
 |---|---|
 | 1분 | `status='RUNNING' AND last_check_at + 60분 < now()` 이고 아직 안 보낸 세션 → 60분 확인 푸시 |
 | 1분 | `status='NEEDS_CONFIRM'`으로 막 바뀐 세션 → 확인 필요 푸시 |
-| 1분 | `shared_room.open_at <= now()` 이고 `open_notified_at is null`인 방을 선점(`open_notified_at = now`) → `room_alarm` 사용자 + 개설자에게 개방 푸시. 상태는 `SCHEDULED`→`OPEN`. 열린 지 30분이 넘었거나 이미 끝난 방은 표시만 하고 알리지 않는다. **구현(`RoomOpenService`·`RoomOpenBatch`, 결정 #64)**: 대상 선정까지, 푸시 전송은 로그만(다음 단계) |
+| 1분 | `shared_room.open_at <= now()` 이고 `open_notified_at is null`인 방을 선점(`open_notified_at = now`) → `room_alarm` 사용자 + 개설자에게 개방 푸시. 상태는 `SCHEDULED`→`OPEN`. 열린 지 30분이 넘었거나 이미 끝난 방은 표시만 하고 알리지 않는다. **구현(`RoomOpenService`·`RoomOpenBatch`, 결정 #64)**: 대상 선정과 푸시 전송(`RoomOpenNotifier`, 결정 #126) |
 | 1분 | `status<>'CLOSED' AND closed_at is null AND close_at <= now()` → `status='CLOSED'`. **`closed_at`은 채우지 않는다**(일찍 끝낸 방만 가지며 보관 7일은 `closed_at` 없으면 `close_at` 기준). 구현됨(결정 #64) |
 | 10분 | `status='RUNNING' AND started_at + 3h < now()` → `NEEDS_CONFIRM` |
 | 매일 04:00(한국) | `coalesce(closed_at, close_at) + 7일 <= now()` 공유방 하드 삭제 (일찍 끝낸 방도 끝낸 날부터 7일. 예정 종료일 `close_at` 기준이 아니다). 글·참여자·알림은 외래키로 함께 지워지고 개설 기록·가져온 기록·머문 시간은 남는다. **구현(`RoomPurgeService`·`RoomPurgeBatch`, 결정 #66)** |
@@ -303,7 +303,7 @@ sync();
 
 공유방·마을 서버는 개설부터 가져오기·머문 시간·참여자 명단·공개 범위까지, 접속 인원은 SSE까지 구현됐다. 아래는 남은 일과 정하지 않은 점이다.
 
-- **개방 알림 전송**: 개방·종료 배치(`RoomOpenBatch` → `RoomOpenNotifier`, 결정 #64·#126)는 `RoomOpenService`가 `open_notified_at`으로 한 번만 고른 대상에게 `PushDispatcher`로 푸시를 보낸다(`type` `ROOM_OPEN`, `screen` `WINDOW`, `refId` 방 id; 스탠드 알림도 같은 `PushDispatcher`). 전송은 트랜잭션 밖이고, 만료 기기는 지운다. 같은 배치가 가져오기 마감 D-1(`ROOM_EXPIRE`)도 보낸다. 지금 `PushSender` 구현은 로그뿐이다. 남은 것: VAPID 실발송.
+- **개방 알림 전송**: 개방·종료 배치(`RoomOpenBatch` → `RoomOpenNotifier`, 결정 #64·#126)는 `RoomOpenService`가 `open_notified_at`으로 한 번만 고른 대상에게 `PushDispatcher`로 푸시를 보낸다(`type` `ROOM_OPEN`, `screen` `WINDOW`, `refId` 방 id; 스탠드 알림도 같은 `PushDispatcher`). 전송은 트랜잭션 밖이고, 만료 기기는 지운다. 같은 배치가 가져오기 마감 D-1(`ROOM_EXPIRE`)도 보낸다. `PushSender` 구현 `WebPushSender`가 VAPID 키(환경변수)가 있으면 실제로 보내고 없으면 로그만 남긴다. 남은 것(화면): 서비스 워커로 푸시를 받아 알림을 띄우고 누르면 `screen` 창을 여는 것, 알림 허용 뒤 `POST /me/push-subscription`으로 구독을 올리는 것.
 - **마을 정원**: 접속 인원(`GET /plaza/presence`, 결정 #91·#94)은 세기만 하고 정원으로 막지 않는다(결정 #110). 서버를 여러 대로 늘릴 때 명단 공유는 아직 없다.
 - **만들지 않기로 한 것**: 가져오기 마감 D-1 알림·자동 가져오기, 이웃 접속 상태.
 - **알아 둘 동작**: 방을 지우는 배치(결정 #66)에서 글·참여자·알림은 `ON DELETE CASCADE`로 함께 지워지고 `room_open_log`·`book_room_archive`·`camp_stay`는 남는다. 퇴장을 못 부른 모닥불 입장 행은 다음 입장 때 지워진다(사용자당 하나).

@@ -3646,3 +3646,20 @@ test('스탠드 알림: 서버에 푸시 키가 없어 구독이 안 올라가�
   assert.deepEqual(made, ['확인이 필요해요']);
   fin(a);
 });
+
+test('스탠드 창 알림 문구: 서버 푸시 구독이 올라가면 "창을 닫아도 와요", 아니면 "페이지를 열어 둘 때 와요"로 보인다', async () => {
+  const { a } = await bookApp(readingSeed);
+  pushStubs(a);
+  const N = function () { this.close = () => {}; };
+  N.permission = 'granted';
+  a.w.Notification = N;
+  a.ev(`S.onboard=0; S.session={status:'RUNNING',startedAt:Date.now()-5*60000,lastCheckAt:Date.now()-5*60000}; openF('lamp')`);
+  assert.equal(a.ev('panelOpen'), 'lamp');
+  assert.match(text(a, 'panel'), /이 페이지를 열어 둘 때 와요/, '구독이 없으면 열어 둘 때만 온다고 알린다');
+  await a.ev('ensurePush()');
+  assert.match(text(a, 'panel'), /창을 닫아도 와요/, '구독이 올라가면 열려 있는 창이 바로 바뀐다');
+  assert.doesNotMatch(text(a, 'panel'), /열어 둘 때 와요/);
+  a.ev('pushActive=false; renderPanel()');
+  assert.match(text(a, 'panel'), /이 페이지를 열어 둘 때 와요/, '구독이 없어지면 다시 원래 문구');
+  fin(a);
+});

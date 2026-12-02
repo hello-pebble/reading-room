@@ -45,6 +45,7 @@ async function ensurePush() {
     }
     await API.post('/me/push-subscription', sub.toJSON());
     pushActive = true;
+    if (panelOpen === 'lamp') renderPanel(); // 열려 있는 스탠드 창의 알림 문구를 바로 바꾼다
   } catch (e) {} // 키 없음·거절·오프라인: 다음 접속 때 다시 한다
 }
 // 로그아웃 때: 이 기기의 구독을 서버와 브라우저에서 지운다 (다음에 쓰는 사람에게 이 계정 알림이 가지 않게). 토큰을 지우기 전에 부른다

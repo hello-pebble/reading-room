@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 내 서재로 가져오기 (결정 #36·#63): 종료된 방의 대화를 스냅샷으로 복사해 내 책의 [공유방] 탭에 붙인다.
- * 참여 중이고 보관 동의한 사람만, 방이 끝난 뒤 보관 7일 안에만 할 수 있고, 같은 방은 한 번만 가져온다(다시 요청하면 이미 가져온 것을 돌려준다).
+ * 참여 중이고 보관 동의한 사람만, 방이 끝난 뒤 보관 3일 안에만 할 수 있고, 같은 방은 한 번만 가져온다(다시 요청하면 이미 가져온 것을 돌려준다).
  */
 @Service
 public class RoomArchiveService {
@@ -44,7 +44,7 @@ public class RoomArchiveService {
     public Imported importRoom(long userId, long roomId, ImportRoomRequest body) {
         Instant now = clock.instant();
         Record room = rooms.lock(roomId);
-        if (room == null || BoardService.view(rooms.view(roomId, userId), userId, now) == null)       // 없거나 보관 7일이 지났다
+        if (room == null || BoardService.view(rooms.view(roomId, userId), userId, now) == null)       // 없거나 보관 3일이 지났다
             throw new ApiException(HttpStatus.NOT_FOUND, "ROOM_NOT_FOUND", "모닥불을 찾을 수 없어요");
         Record me = rooms.participant(roomId, userId);
         if (me == null || me.get("left_at") != null) throw new ApiException(HttpStatus.FORBIDDEN, "NOT_PARTICIPANT", "참여 중인 모닥불이 아니에요");

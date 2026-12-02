@@ -1451,7 +1451,7 @@ function createScene() {
       g.add(mesh(new THREE.BoxGeometry(0.7, 0.1, 0.14), logM, [0, 0.14, 0], [1, 1, 1], [0, -0.5, 0]));
       const burn = n.kind === 'OPEN' || (n.kind === 'CLOSED' && n.left > 0);
       if (burn) {
-        const sc = n.kind === 'OPEN' ? 1 : 0.28 + 0.72 * Math.min(1, n.left / 7),
+        const sc = n.kind === 'OPEN' ? 1 : 0.28 + 0.72 * Math.min(1, n.left / KEEP_DAYS),
           fl = new THREE.Group();
         fl.position.y = 0.15;
         const c1 = new THREE.Mesh(

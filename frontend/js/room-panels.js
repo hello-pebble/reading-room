@@ -283,7 +283,7 @@ function windowPanel() {
         );
       })
       .join('') +
-    '<p class="muted">공유방 기록은 종료 후 7일 동안만 보관돼요.</p>' +
+    '<p class="muted">공유방 기록은 종료 후 3일 동안만 보관돼요.</p>' +
     (API.enabled // 실서버(서버 연결 모드)에는 테스트 도구를 보이지 않는다
       ? ''
       : `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer">테스트 도구 (창밖 풍경 바꿔 보기)</summary><div class="row wrap" style="margin-top:8px"><button data-act="sceneNext">다른 날씨 보기</button></div><p class="muted">실제로는 날짜마다 풍경이 바뀌어요. 여기서는 다음 날씨로 넘겨 봐요.</p></details>`) +

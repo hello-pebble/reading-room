@@ -92,7 +92,7 @@ public class RoomService {
         return BoardService.view(rooms.view(id, userId), userId, now);
     }
 
-    /** 초대 링크 미리보기. 취소돼 없어졌거나 보관 7일이 지난 방은 404, 종료된 방은 status CLOSED로 보여 준다. */
+    /** 초대 링크 미리보기. 취소돼 없어졌거나 보관 3일이 지난 방은 404, 종료된 방은 status CLOSED로 보여 준다. */
     private int madeToday(long userId, Instant now) {
         LocalDate today = now.atZone(ClockConfig.SEOUL).toLocalDate();
         return rooms.countOpened(userId, today.atStartOfDay(ClockConfig.SEOUL).toInstant(), today.plusDays(1).atStartOfDay(ClockConfig.SEOUL).toInstant());
@@ -112,7 +112,7 @@ public class RoomService {
                 v.ownerNickname(), v.participants(), v.maxParticipants(), v.openAt(), v.closeAt(), v.closedAt());
     }
 
-    /** 개설자만. 예정 방은 취소(행 삭제, 개설 기록은 남아 하루 3번에 센다), 열린 방은 closed_at을 기록해 그날부터 7일 보관한다. */
+    /** 개설자만. 예정 방은 취소(행 삭제, 개설 기록은 남아 하루 3번에 센다), 열린 방은 closed_at을 기록해 그날부터 3일 보관한다. */
     @Transactional
     public CloseRoomResponse close(long userId, long roomId) {
         Record room = rooms.lock(roomId);

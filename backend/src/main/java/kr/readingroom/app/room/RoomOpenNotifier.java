@@ -26,7 +26,7 @@ public class RoomOpenNotifier {
         return targets;
     }
 
-    /** 가져오기 마감 D-1: 종료 후 6일째, 아직 안 가져온 참여자에게 한 번 */
+    /** 가져오기 마감 D-1: 종료 후 2일째(보관 기간 − 1일), 아직 안 가져온 참여자에게 한 번 */
     public List<RoomOpenService.ExpireTarget> runExpiring() {
         var targets = openings.claimExpiring();
         for (var t : targets)

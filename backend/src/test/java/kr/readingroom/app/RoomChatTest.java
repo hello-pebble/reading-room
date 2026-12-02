@@ -203,13 +203,13 @@ class RoomChatTest extends ApiTestBase {
         say(b, soon, "늦었어요").andExpect(status().isGone()).andExpect(jsonPath("$.error").value("ROOM_CLOSED"));
         mvc.perform(GET(b, "/rooms/" + soon.id() + "/messages")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
         mvc.perform(POST(b, "/rooms/" + soon.id() + "/read", Map.of())).andExpect(status().isOk());
-        clock.set("2026-11-24T06:59:59Z");
+        clock.set("2026-11-20T06:59:59Z");
         mvc.perform(GET(b, "/rooms/" + soon.id() + "/messages")).andExpect(status().isOk());
-        clock.set("2026-11-24T07:00:00Z");                                                                  // 보관 7일이 지나면 없는 방
+        clock.set("2026-11-20T07:00:00Z");                                                                  // 보관 3일이 지나면 없는 방
         mvc.perform(GET(b, "/rooms/" + soon.id() + "/messages")).andExpect(status().isNotFound());
         mvc.perform(POST(b, "/rooms/" + soon.id() + "/read", Map.of())).andExpect(status().isNotFound());
 
-        clock.set("2026-11-25T03:00:00Z");
+        clock.set("2026-11-21T03:00:00Z");
         Room early = roomWith(m("kind", "OWN"), a, b);
         sayOk(a, early, "곧 끝나요");
         mvc.perform(POST(a, "/rooms/" + early.id() + "/close", Map.of())).andExpect(status().isOk());       // 일찍 끝냄

@@ -61,7 +61,7 @@ class RoomAlarmTest extends ApiTestBase {
         mvc.perform(PUT(b, "/rooms/" + later.id() + "/alarm", Map.of())).andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("ROOM_ALREADY_OPEN"));
         clock.set("2026-11-17T12:00:00Z");                                                                              // 끝난 방
         mvc.perform(PUT(b, "/rooms/" + later.id() + "/alarm", Map.of())).andExpect(status().isGone());
-        clock.set("2026-11-25T12:00:00Z");                                                                              // 보관 7일이 지나면 없는 방
+        clock.set("2026-11-21T12:00:00Z");                                                                              // 보관 3일이 지나면 없는 방
         mvc.perform(PUT(b, "/rooms/" + later.id() + "/alarm", Map.of())).andExpect(status().isNotFound());
         assertThat(dsl.fetchOne("select count(*) as n from room_alarm").get("n", Integer.class)).isZero();
     }

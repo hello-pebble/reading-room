@@ -5,7 +5,7 @@ import org.jooq.Record;
 import org.jooq.Result;
 import org.springframework.stereotype.Repository;
 
-/** SQL 실행만 담당한다. 상태 계산·7일 보관 같은 규칙은 서비스에서 한다. */
+/** SQL 실행만 담당한다. 상태 계산·3일 보관 같은 규칙은 서비스에서 한다. */
 @Repository
 public class BoardRepository {
     private final DSLContext dsl;

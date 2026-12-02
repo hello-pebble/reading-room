@@ -158,7 +158,7 @@ class RoomOpenBatchTest extends ApiTestBase {
         clock.set("2026-11-17T11:00:00Z");                            // 3시간 뒤 = 종료 시각
         openings.dispatchDue();
         assertThat(roomStatus(r)).isEqualTo("CLOSED");
-        assertThat(dsl.fetchOne("select closed_at from shared_room where id = ?", r.id()).get(0)).isNull();   // 보관 7일은 close_at 기준
+        assertThat(dsl.fetchOne("select closed_at from shared_room where id = ?", r.id()).get(0)).isNull();   // 보관 3일은 close_at 기준
         mvc.perform(GET(a, "/rooms")).andExpect(jsonPath("$[?(@.id==" + r.id() + ")].status").value("CLOSED"));
         assertThat(roomStatus(skipped)).isEqualTo("CLOSED");
 

@@ -3673,3 +3673,17 @@ test('가져오기 마감 띠: 불 크기는 보관 기간(3일) 대비 남은 �
   assert.equal(font(1), '19', '하루 남으면 가장 작은 쪽');
   fin(a);
 });
+
+test('60분 확인 배너: 서버 연결 모드에서는 "(알림 예시)" 설명 문구를 붙이지 않고, 프로토타입은 그대로 둔다', async () => {
+  const old = Date.now() - 61 * 60000;
+  const proto = load();
+  proto.ev(`S.session={status:'RUNNING',startedAt:${old},lastCheckAt:${old}}; renderNotice()`);
+  assert.match(text(proto, 'notice'), /아직 읽고 있어요\?.*\(알림 예시\)/, '프로토타입은 알림이 실제로 오지 않을 수 있어 설명을 둔다');
+  fin(proto);
+  const { a } = await bookApp(readingSeed);
+  a.ev(`S.session={status:'RUNNING',startedAt:${old},lastCheckAt:${old}}; renderNotice()`);
+  assert.match(text(a, 'notice'), /아직 읽고 있어요\?/);
+  assert.doesNotMatch(text(a, 'notice'), /알림 예시/, '서버 연결 모드에는 진짜 알림이 있다');
+  assert.ok(a.doc.querySelector('#notice [data-n=cont]') && a.doc.querySelector('#notice [data-n=stop]'), '[계속]·[스탠드 끄기] 버튼은 그대로');
+  fin(a);
+});

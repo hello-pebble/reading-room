@@ -205,7 +205,8 @@ function renderNotice() {
     n.innerHTML = `<span>${fmtClock(ses.startedAt)}에 켠 스탠드가 아직 켜져 있어요</span><button data-n="confirm">확인하기</button>`;
   } else if (ses && Date.now() - ses.lastCheckAt >= CHECK) {
     n.style.display = 'flex';
-    n.innerHTML = `<span>아직 읽고 있어요? <small style="opacity:.7">(알림 예시)</small></span><button data-n="cont">계속</button><button data-n="stop">스탠드 끄기</button>`;
+    const hint = API.enabled ? '' : ' <small style="opacity:.7">(알림 예시)</small>'; // 서버 연결 모드에는 진짜 알림이 있어 설명을 붙이지 않는다
+    n.innerHTML = `<span>아직 읽고 있어요?${hint}</span><button data-n="cont">계속</button><button data-n="stop">스탠드 끄기</button>`;
   } else n.style.display = 'none';
 }
 

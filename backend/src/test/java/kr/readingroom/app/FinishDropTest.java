@@ -37,7 +37,7 @@ class FinishDropTest extends ApiTestBase {
         // 다시 보내도 그대로
         mvc.perform(POST(u, "/books/" + book + "/finish", Map.of("rating", 1))).andExpect(jsonPath("$.rating").value(4));
         // 소파가 비었으니 새 책을 올릴 수 있다
-        mvc.perform(POST(u, "/books", Map.of("title", "다음 책"))).andExpect(status().isCreated());
+        mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "다음 책"))).andExpect(status().isCreated());
     }
 
     @Test
@@ -104,7 +104,7 @@ class FinishDropTest extends ApiTestBase {
         assertThat(body(mvc.perform(GET(u, "/books/" + book + "/notes")).andReturn())).hasSize(1);
         assertThat(dsl.fetchOne("select status from reading_session where id = ?", sid).get(0, String.class)).isEqualTo("DONE");
         // 소파가 비어 새 책을 올릴 수 있다
-        mvc.perform(POST(u, "/books", Map.of("title", "다음 책"))).andExpect(status().isCreated());
+        mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "다음 책"))).andExpect(status().isCreated());
     }
 
     @Test

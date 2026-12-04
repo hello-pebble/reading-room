@@ -283,7 +283,7 @@ class RoomImportTest extends ApiTestBase {
         // 소파에 이미 읽는 책이 있으면 나중에 읽을 책을 올릴 수 없다
         long b2 = book(b, "9788937460999", "다른 책", "READING");
         long later2 = book(b, "9788937460333", "나중에", "LATER");
-        mvc.perform(POST(b, "/books", m("title", "나중에", "isbn", "9788937460333"))).andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("ALREADY_READING"));
+        mvc.perform(POST(b, "/books", m("totalPages", 100, "title", "나중에", "isbn", "9788937460333"))).andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("ALREADY_READING"));
         assertThat(dsl.fetchOne("select status from book where id = ?", later2).get("status", String.class)).isEqualTo("LATER");
         assertThat(b2).isPositive();
     }

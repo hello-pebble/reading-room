@@ -31,6 +31,10 @@ public class BookService {
         return v < 1 ? null : (int) Math.min(MAX_PAGES, v);
     }
 
+    private static ApiException pagesRequired() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "PAGES_REQUIRED", "전체 쪽수를 먼저 입력해 주세요 (1~" + MAX_PAGES + "쪽)");
+    }
+
     public static int percent(int current, Integer total) {
         return Math.min(100, Math.max(0, (int) Math.round(current * 100.0 / total)));
     }
@@ -53,6 +57,7 @@ public class BookService {
         boolean toLater = "LATER".equals(b.status());
         if (b.status() != null && !toLater && !"READING".equals(b.status()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_STATUS", "status는 READING 또는 LATER예요");
+        if (!toLater && total == null) throw pagesRequired();   // 소파에 올릴 때는 전체 쪽수가 꼭 있어야 한다 (결정 #134). 나중에 읽을 책은 없어도 된다
         try {
             Record later = isbn == null ? null : bookRepository.findLaterByIsbn(userId, isbn);
             if (later != null && toLater) return view(owned(userId, later.get("id", Long.class)));   // 이미 담긴 책은 다시 만들지 않는다
@@ -68,12 +73,14 @@ public class BookService {
     }
 
     /** 나중에 읽을 책을 소파에 올린다(LATER → READING). 공유방 기록은 같은 책이라 따라온다 */
-    public BookResponse start(long userId, long id) {
+    public BookResponse start(long userId, long id, JsonNode totalPages) {
         Record cur = owned(userId, id);
         if (!"LATER".equals(cur.get("status", String.class)))
             throw new ApiException(HttpStatus.CONFLICT, "NOT_LATER", "나중에 읽을 책만 소파에 올릴 수 있어요");
+        Integer total = totalPages == null ? null : normTotal(totalPages);   // 요청으로 받은 전체 쪽수가 있으면 그 값, 없으면 담아 둔 값
+        if (total == null && cur.get("total_pages", Integer.class) == null) throw pagesRequired();   // 결정 #134
         try {
-            return view(bookRepository.promoteLater(id, null, 0, clock.instant().toString()));
+            return view(bookRepository.promoteLater(id, total, 0, clock.instant().toString()));
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요");
         }

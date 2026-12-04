@@ -89,15 +89,19 @@ async function serverAddBook(title, author, totalPages) {
   if (BOOK_BUSY.add) return;
   BOOK_BUSY.add = true;
   try {
-    const b = await API.post('/books', {
-      title,
-      author,
-      isbn: panelView.isbn || undefined,
-      coverUrl: panelView.cover || undefined,
-      totalPages: totalPages || undefined,
-      currentPage: 0,
-    });
-    S.reading = bookFromServer(b, []);
+    const lb = panelView.laterId ? S.later.find((x) => x.id === panelView.laterId) : null; // 나중에 읽을 책에서 쪽수를 받으러 온 경우
+    const b = lb
+      ? await API.post('/books/' + lb.id + '/start', { totalPages })
+      : await API.post('/books', {
+          title,
+          author,
+          isbn: panelView.isbn || undefined,
+          coverUrl: panelView.cover || undefined,
+          totalPages,
+          currentPage: 0,
+        });
+    if (lb) S.later = S.later.filter((x) => x.id !== lb.id);
+    S.reading = lb ? { ...bookFromServer(b, lb.notes || []), rooms: lb.rooms || [] } : bookFromServer(b, []);
     panelView = {};
     if (S.onboard === 1) S.onboard = 2;
     save();

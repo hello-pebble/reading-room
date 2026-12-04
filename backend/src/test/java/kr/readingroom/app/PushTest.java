@@ -22,7 +22,7 @@ class PushTest extends ApiTestBase {
     long reader(String handle, String endpoint) throws Exception {
         long u = newUser(handle);
         mvc.perform(POST(u, "/me/push-subscription", sub(endpoint, "k1"))).andExpect(status().isOk());
-        mvc.perform(POST(u, "/books", Map.of("title", "데미안")));
+        mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "데미안")));
         return u;
     }
 
@@ -176,7 +176,7 @@ class PushTest extends ApiTestBase {
     @Test
     void userWithoutSubscriptionStillClaimsOnceAndSendsNothing() throws Exception {
         long u = newUser("alice");
-        mvc.perform(POST(u, "/books", Map.of("title", "책")));
+        mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "책")));
         start(u);
         clock.advance(Duration.ofMinutes(61));
         assertThat(notifications.dispatchDue()).hasSize(1);   // 대상은 선정되지만 보낼 기기가 없다

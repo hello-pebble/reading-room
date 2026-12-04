@@ -55,6 +55,7 @@ function bindRoomEvents() {
     }
     if (e.target.id === 'btp') {
       panelView.tp = e.target.value;
+      document.getElementById('btpE').textContent = '';
     }
     if (e.target.id === 'nq') {
       panelView.nq = e.target.value;
@@ -106,12 +107,16 @@ function roomAction(act, b) {
       document.getElementById('btE').textContent = '제목을 입력해 주세요';
       bad = true;
     }
-    if (!a) {
+    if (!a && !panelView.laterId) { // 나중에 읽을 책은 저자를 모를 수 있어 쪽수만 받는다
       document.getElementById('baE').textContent = '저자를 입력해 주세요';
       bad = true;
     }
+    const tp = Math.round(+panelView.tp) >= 1 ? Math.min(9999, Math.round(+panelView.tp)) : null; // 전체 쪽수: 1~9999
+    if (!tp) {
+      document.getElementById('btpE').textContent = '전체 쪽수를 먼저 입력해 주세요 (1~9999쪽)'; // 소파에 올릴 때 꼭 필요하다 (결정 #134)
+      bad = true;
+    }
     if (bad) return true;
-    const tp = Math.round(+panelView.tp) >= 1 ? Math.min(9999, Math.round(+panelView.tp)) : null; // 전체 쪽수: 빈 값 또는 1~9999
     if (API.enabled) {
       serverAddBook(t, a, tp); // 서버 연결 모드: 서버가 받아들이면 소파에 올린다 (books.js)
       return true;
@@ -145,6 +150,15 @@ function roomAction(act, b) {
     if (i < 0) return true; // 나중에 읽을 책을 책장에서 바로 소파에 올린다. 공유방 기록이 따라온다
     if (S.reading) {
       toast('소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요');
+      return true;
+    }
+    if (!S.later[i].totalPages) {
+      // 전체 쪽수를 모르는 책은 쪽수부터 받는다 (결정 #134): 올리는 창을 책 정보로 채워 열고, 쪽수를 적으면 그 책이 소파에 오른다
+      const lb = S.later[i];
+      openF('sofa');
+      panelView = { t: lb.title, a: lb.author || '', cover: lb.cover || '', isbn: lb.isbn || '', tp: '', laterId: lb.id };
+      renderPanel();
+      toast('전체 쪽수를 먼저 입력해 주세요');
       return true;
     }
     if (API.enabled) {

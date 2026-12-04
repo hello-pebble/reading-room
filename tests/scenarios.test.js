@@ -487,13 +487,16 @@ test('진행률: 전체 쪽수가 없으면 0, 있으면 퍼센트', () => {
   fin(a);
 });
 
-test('책 등록: 전체 쪽수는 빈 값 또는 1~9999 (음수·초대형은 막는다)', () => {
+test('책 등록: 전체 쪽수는 꼭 1~9999 (비우거나 음수·0이면 올리지 않고 안내, 초대형은 9999로 맞춘다) (결정 #134)', () => {
   const cases = [['-10', null], ['0', null], ['', null], ['1e21', 9999], ['99999', 9999], ['320', 320]];
   for (const [input, expected] of cases) {
     const a = load();
     a.ev(`S.reading=null;openF('sofa');panelView={t:'책',a:'저자',tp:'${input}'};renderPanel()`);
     a.click('#panel [data-act=addBook]');
-    assert.equal(a.state().reading.totalPages, expected, `입력 "${input}"`);
+    if (expected === null) {
+      assert.equal(a.state().reading, null, `입력 "${input}"은 소파에 올리지 않는다`);
+      assert.match(text(a, 'btpE'), /전체 쪽수를 먼저 입력해 주세요/);
+    } else assert.equal(a.state().reading.totalPages, expected, `입력 "${input}"`);
     fin(a);
   }
 });
@@ -935,7 +938,7 @@ test('책 올리기: 서버에 저장하고 서버 번호가 책 번호가 되�
   // 서버는 이미 읽는 책이 있다고 거절한다: 화면에는 없는 척하게 만들고 다시 올려 본다
   a.ev('S.reading=null');
   sofa(a);
-  a.ev("panelView.t='다른 책';panelView.a='저자'");
+  a.ev("panelView.t='다른 책';panelView.a='저자';panelView.tp='100'");
   a.click('#panel [data-act=addBook]');
   await settle();
   assert.equal(a.state().reading, null, '거절되면 화면 상태는 그대로예요');
@@ -999,7 +1002,7 @@ test('완독·포기: 서버에 별점과 한줄평을 보내고 책장으로 �
   assert.match(text(a, 'hdrStats'), /읽은 책 1권/);
   // 다음 책을 올리고 포기한다
   sofa(a);
-  a.ev("panelView.t='포기할 책';panelView.a='저자'");
+  a.ev("panelView.t='포기할 책';panelView.a='저자';panelView.tp='100'");
   a.click('#panel [data-act=addBook]');
   await settle();
   a.click('#panel [data-act=drop]');
@@ -2590,7 +2593,7 @@ const searchOf = async (a, q) => {
 };
 
 test('서버 나중에 읽을 책 → 소파: 서버의 POST /books/{id}/start로 올리고, 다시 불러와도 소파에 있다', async () => {
-  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '나중 책', status: 'LATER' }));
+  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '나중 책', status: 'LATER', totalPages: 300 }));
   const later = a.state().later[0];
   a.ev(`roomAction('laterToSofa', { dataset: { id: '${later.id}' } })`);
   await settle();
@@ -3353,7 +3356,7 @@ test('받은 추천 카드: 버튼이 책과 같은 줄 오른쪽에 짧은 이�
 
 test('나중에 읽을 책 상세: [읽기] 버튼이 책 줄 오른쪽에 함께 있고, 저자가 없어도 앞에 "·"가 남지 않는다 (결정 #122)', () => {
   const a = load();
-  a.ev(`S.reading=null; S.later=[{id:41,title:'작별하지 않는다',author:'',cover:'',isbn:'',addedAt:'2026.12.1',notes:[],rooms:[]}]; openF('shelf'); panelView={list:'later',book:41}; renderPanel()`);
+  a.ev(`S.reading=null; S.later=[{id:41,title:'작별하지 않는다',totalPages:300,author:'',cover:'',isbn:'',addedAt:'2026.12.1',notes:[],rooms:[]}]; openF('shelf'); panelView={list:'later',book:41}; renderPanel()`);
   const btn = a.doc.querySelector('#panel [data-act=laterToSofa]');
   assert.ok(btn);
   assert.equal(btn.textContent.trim(), '읽기');
@@ -3840,5 +3843,26 @@ test('전체 쪽수를 줄여 써도 읽은 쪽은 줄지 않고 서버에는 �
   const last = calls(srv, 'PATCH', /^\/books\/\d+$/).pop();
   assert.equal(last.body.totalPages, 30);
   assert.equal(last.body.currentPage, undefined, '쪽 칸을 고치지 않았으면 현재 쪽은 보내지 않는다');
+  fin(a);
+});
+
+test('전체 쪽수를 모르는 나중에 읽을 책의 [읽기]는 쪽수부터 받고, 적으면 그 책이 소파에 오른다 (결정 #134)', async () => {
+  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '쪽수 모름', status: 'LATER', totalPages: null }));
+  const later = a.state().later[0];
+  a.ev(`roomAction('laterToSofa', { dataset: { id: '${later.id}' } })`);
+  assert.equal(a.state().reading, null, '쪽수가 없으면 바로 올리지 않는다');
+  assert.equal(a.ev('panelOpen'), 'sofa');
+  assert.equal(a.doc.getElementById('bt').value, '쪽수 모름', '책 정보로 채워 연다');
+  a.click('#panel [data-act=addBook]');
+  assert.match(text(a, 'btpE'), /전체 쪽수를 먼저 입력해 주세요/);
+  assert.equal(calls(srv, 'POST', /\/start$/).length, 0);
+  a.ev("panelView.tp='320'");
+  a.click('#panel [data-act=addBook]');
+  await settle();
+  const post = calls(srv, 'POST', new RegExp('^/books/' + later.id + '/start$'))[0];
+  assert.equal(post.body.totalPages, 320);
+  assert.equal(a.state().reading.id, later.id);
+  assert.equal(a.state().reading.totalPages, 320);
+  assert.equal(a.state().later.length, 0);
   fin(a);
 });

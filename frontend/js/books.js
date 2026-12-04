@@ -125,7 +125,7 @@ async function flushBookSave() {
   bookSavePending = null;
   if (!p) return;
   const body = { totalPages: p.totalPages };
-  if (p.currentPage != null) body.currentPage = p.currentPage;
+  body.currentPage = p.currentPage == null ? 0 : p.currentPage; // 칸을 비우면 0쪽: 안 보내면 서버에 예전 값이 남아 새로고침하면 되살아난다
   try {
     await API.patch('/books/' + p.id, body);
   } catch (e) {

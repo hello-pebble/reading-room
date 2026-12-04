@@ -122,6 +122,9 @@ class BookTest extends ApiTestBase {
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", -5)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentPage").value(30));   // 음수는 무시
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 0))).andExpect(jsonPath("$.currentPage").value(0));
+        // 소수는 반올림(메모의 쪽과 같은 규칙), 9999를 넘으면 9999
+        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 30.6))).andExpect(jsonPath("$.currentPage").value(31));
+        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 123456))).andExpect(jsonPath("$.currentPage").value(9999));
     }
 
     @Test

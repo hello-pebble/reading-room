@@ -3794,3 +3794,34 @@ test('대화 0건인 종료 방은 동의 전에도 가져오기 버튼 대신 "
   assert.match(a.ev(`importAct(${full})`), /동의하고 가져오기/);
   fin(a);
 });
+
+test('현재 쪽 입력 방어: 9999쪽으로 자르고, 칸을 비우면 서버에도 0쪽으로 저장해 새로고침과 어긋나지 않는다', async () => {
+  const { srv, a } = await bookApp((s) => readingSeed(s));
+  sofa(a);
+  const type = (v) => {
+    const pg = a.doc.getElementById('pg');
+    pg.value = v;
+    pg.dispatchEvent(new a.w.Event('input', { bubbles: true }));
+  };
+  type('100000');
+  assert.equal(a.ev('S.reading.page'), 9999, '화면도 서버와 같이 9999에서 멈춘다');
+  type('30.6');
+  assert.equal(a.ev('S.reading.page'), 31, '소수는 반올림');
+  type('-5');
+  assert.equal(a.ev('S.reading.page'), 0, '음수는 0');
+  type('');
+  await settle();
+  await new Promise((r) => setTimeout(r, 80));
+  const last = calls(srv, 'PATCH', /^\/books\/\d+$/).pop();
+  assert.equal(last.body.currentPage, 0, '비운 칸은 0쪽으로 보내 서버 값이 남지 않는다');
+  fin(a);
+});
+
+test('메모 본문의 "N쪽"과 쪽 칸도 9999를 넘지 않는다', () => {
+  const a = load();
+  a.ev(`S.reading={id:1,title:'t',author:'a',page:20,totalPages:0,progress:0,notes:[],startedAt:'2026.12.01'}; openF('sofa')`);
+  a.ev(`panelView.draft='123456쪽까지 읽음'`);
+  a.click('#panel [data-act=addNote]');
+  assert.equal(a.ev('S.reading.notes[0].page'), 9999);
+  fin(a);
+});

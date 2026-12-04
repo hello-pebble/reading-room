@@ -49,7 +49,7 @@ public class BookService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_ISBN", "ISBN은 10자리나 13자리 숫자예요");
         isbn = isbn.isEmpty() ? null : isbn.toUpperCase();
         Integer total = normTotal(b.totalPages());
-        int cur = RequestJson.present(b.currentPage()) && b.currentPage().isNumber() ? (int) Math.max(0, Math.min(MAX_PAGES, b.currentPage().asLong())) : 0;
+        int cur = RequestJson.present(b.currentPage()) && b.currentPage().isNumber() ? (int) Math.max(0, Math.min(MAX_PAGES, Math.round(b.currentPage().asDouble()))) : 0;
         boolean toLater = "LATER".equals(b.status());
         if (b.status() != null && !toLater && !"READING".equals(b.status()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_STATUS", "status는 READING 또는 LATER예요");
@@ -86,7 +86,7 @@ public class BookService {
         int page = cur.get("current_page", Integer.class);
         if (RequestJson.present(b.currentPage())) {
             if (!b.currentPage().isNumber()) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PAGE", "쪽수는 숫자예요");
-            long want = Math.min(MAX_PAGES, b.currentPage().asLong());
+            long want = Math.min(MAX_PAGES, Math.round(b.currentPage().asDouble()));   // 메모의 쪽과 같이 반올림
             if (want >= 0) page = (int) want; // 소파의 현재 쪽 칸에 직접 쓴 값이라 오타 정정으로 줄일 수 있다. 음수는 무시 (자동으로 올리는 raisePage만 줄지 않는다, 결정 #132)
         }
         Record r = bookRepository.updateProgress(total, page, id);

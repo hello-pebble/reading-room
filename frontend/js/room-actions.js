@@ -33,7 +33,7 @@ function bindRoomEvents() {
       const r = S.reading,
         pg = document.getElementById('pg').value,
         tp = document.getElementById('tp').value;
-      r.page = pg === '' ? null : Math.max(0, Math.round(+pg));
+      r.page = pg === '' ? null : pageNum(pg);
       r.totalPages = Math.round(+tp) >= 1 ? Math.min(9999, Math.round(+tp)) : null;
       updProgress(r);
       save();
@@ -182,8 +182,8 @@ function roomAction(act, b) {
       return true;
     }
     // 쪽 칸이 비었으면 본문의 "42쪽"에서 읽는다
-    const m = c.match(/(\d{1,5})\s*쪽/),
-      pg = Math.max(0, Math.round(+document.getElementById('np').value)) || (m ? +m[1] : null) || null,
+    const m = c.match(/(\d{1,9})\s*쪽/),
+      pg = pageNum(document.getElementById('np').value) || (m ? pageNum(m[1]) : null) || null,
       rd = S.reading;
     if (API.enabled) {
       serverAddNote(c, pg);

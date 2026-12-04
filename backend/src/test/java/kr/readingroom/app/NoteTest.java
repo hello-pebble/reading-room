@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 class NoteTest extends ApiTestBase {
     long book(long u, Map<String, Object> b) throws Exception {
+        if (!b.containsKey("totalPages") && !b.containsKey("status")) { b = new java.util.HashMap<>(b); b.put("totalPages", 100); }   // 결정 #134
         return body(mvc.perform(POST(u, "/books", b)).andReturn()).get("id").asLong();
     }
 

@@ -67,7 +67,7 @@ class SessionStartTest extends ApiTestBase {
         assertThat(body(again)).isEqualTo(body(first));
         assertThat(dsl.fetchCount(dsl.selectFrom("reading_session"))).isEqualTo(1);
         // 같은 키를 다른 경로에 쓰면 422
-        mvc.perform(POST(u, "/books", Map.of("title", "x")).header("Idempotency-Key", "k-1")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "x")).header("Idempotency-Key", "k-1")).andExpect(status().isUnprocessableEntity());
         // 다른 사용자의 같은 키는 별개
         long b = newUser("bob");
         sofa(b, 0);
@@ -77,8 +77,8 @@ class SessionStartTest extends ApiTestBase {
     @Test
     void bookPostIsIdempotentToo() throws Exception {
         long u = newUser("alice");
-        var a = mvc.perform(POST(u, "/books", Map.of("title", "책")).header("Idempotency-Key", "b-1")).andExpect(status().isCreated()).andReturn();
-        var b = mvc.perform(POST(u, "/books", Map.of("title", "책")).header("Idempotency-Key", "b-1")).andExpect(status().isCreated()).andReturn();
+        var a = mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "책")).header("Idempotency-Key", "b-1")).andExpect(status().isCreated()).andReturn();
+        var b = mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "책")).header("Idempotency-Key", "b-1")).andExpect(status().isCreated()).andReturn();
         assertThat(body(b)).isEqualTo(body(a));
         assertThat(dsl.fetchCount(dsl.selectFrom("book"))).isEqualTo(1);
     }

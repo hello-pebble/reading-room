@@ -13,7 +13,7 @@ class OverdueBatchTest extends ApiTestBase {
 
     long start(String handle) throws Exception {
         long u = newUser(handle);
-        mvc.perform(POST(u, "/books", Map.of("title", "책")));
+        mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "책")));
         return body(mvc.perform(POST(u, "/sessions/start", Map.of())).andReturn()).get("id").asLong();
     }
 

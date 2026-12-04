@@ -15,8 +15,8 @@ function sofaPanel() {
   ${picked ? `<div class="card row">${bthumb({ title: pv.t || '', cover: pv.cover })}<div class="grow"><b>『${esc(pv.t || '')}』</b><div class="muted">${esc(pv.a || '')}${pv.tp ? ' · ' + pv.tp + '쪽' : ''}</div></div><button class="ghost" data-act="bclear">다시 찾기</button></div>` : ''}
   <label for="bt">제목</label><input id="bt" placeholder="데미안" value="${esc(pv.t || '')}"><div class="err" id="btE"></div>
   <label for="ba">저자</label><input id="ba" placeholder="헤르만 헤세" value="${esc(pv.a || '')}"><div class="err" id="baE"></div>
-  <label for="btp">전체 쪽수 (선택)</label><input id="btp" type="number" min="1" inputmode="numeric" placeholder="모르면 비워 두세요" value="${esc(pv.tp || '')}">
-  <div class="muted" style="margin-top:4px">책을 찾으면 표지, 제목, 저자, 쪽수가 한 번에 채워져요. 못 찾으면 직접 적어도 돼요.</div>
+  <label for="btp">전체 쪽수 (꼭 적어 주세요)</label><input id="btp" type="number" min="1" max="9999" inputmode="numeric" placeholder="예: 320" required value="${esc(pv.tp || '')}"><div class="err" id="btpE"></div>
+  <div class="muted" style="margin-top:4px">책을 찾으면 표지, 제목, 저자, 쪽수가 한 번에 채워져요. 쪽수가 비어 있으면 책 뒤표지나 서점에서 확인해 직접 적어 주세요.</div>
   <div class="foot" style="margin-top:14px"><button class="primary" data-act="addBook" style="width:100%">소파에 두기</button></div>`
     );
   }

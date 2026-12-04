@@ -21,7 +21,8 @@ public class RoomRepository {
             + "(al.user_id is not null) as alarm, "
             + "(case when r.kind = 'SAME' then (select b.title from room_participant op join book b on b.id = op.book_id "
             + "where op.room_id = r.id and op.user_id = r.created_by) end) as book_title, "
-            + "(me.user_id is not null and exists (select 1 from book_room_archive a where a.room_id = r.id and a.user_id = me.user_id)) as imported "
+            + "(me.user_id is not null and exists (select 1 from book_room_archive a where a.room_id = r.id and a.user_id = me.user_id)) as imported, "
+            + "exists (select 1 from room_message hm where hm.room_id = r.id) as has_messages "
             + "from shared_room r join app_user u on u.id = r.created_by "
             + "left join room_participant me on me.room_id = r.id and me.user_id = ? "
             + "left join room_alarm al on al.room_id = r.id and al.user_id = me.user_id ";

@@ -50,7 +50,7 @@ class SessionStopTest extends ApiTestBase {
         assertThat(bookNow().get("currentPage").asInt()).isEqualTo(50);   // 두 번째 요청은 아무것도 바꾸지 않는다
         // 멱등키로 다시 보내도 같다
         long carol = newUser("carol");
-        long cb = body(mvc.perform(POST(carol, "/books", Map.of("title", "책"))).andReturn()).get("id").asLong();
+        long cb = body(mvc.perform(POST(carol, "/books", Map.of("totalPages", 100, "title", "책"))).andReturn()).get("id").asLong();
         long b = body(mvc.perform(POST(carol, "/sessions/start", Map.of())).andReturn()).get("id").asLong();
         u = carol;
         clock.advance(Duration.ofMinutes(5));
@@ -85,7 +85,7 @@ class SessionStopTest extends ApiTestBase {
     @Test
     void stopCanFillTotalPagesOnlyWhenUnknown() throws Exception {
         u = newUser("alice");
-        book = body(mvc.perform(POST(u, "/books", Map.of("title", "책"))).andReturn()).get("id").asLong();
+        book = body(mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "책"))).andReturn()).get("id").asLong();
         long id = body(mvc.perform(POST(u, "/sessions/start", Map.of())).andReturn()).get("id").asLong();
         clock.advance(Duration.ofMinutes(3));
         mvc.perform(POST(u, "/sessions/" + id + "/stop", Map.of("endPage", 50, "totalPages", 100))).andExpect(status().isOk());

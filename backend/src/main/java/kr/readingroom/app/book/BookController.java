@@ -35,8 +35,9 @@ public class BookController {
     }
 
     @PostMapping("/{id}/start")
-    public BookResponse start(@RequestAttribute(UserIdFilter.ATTR) long uid, @PathVariable long id) {
-        return books.start(uid, id);
+    public BookResponse start(@RequestAttribute(UserIdFilter.ATTR) long uid, @PathVariable long id,
+                              @RequestBody(required = false) com.fasterxml.jackson.databind.JsonNode body) {
+        return books.start(uid, id, body == null ? null : body.get("totalPages"));
     }
 
     @PostMapping

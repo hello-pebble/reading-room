@@ -268,6 +268,7 @@ function fakeServer() {
           const had = body.isbn && books.find((b) => b.status === 'LATER' && b.isbn === body.isbn);
           return res(201, bookView(had || mkBook(user, { ...body, title, status: 'LATER' })));
         }
+        if (!(body.totalPages >= 1)) return res(400, { error: 'PAGES_REQUIRED', message: '전체 쪽수를 먼저 입력해 주세요 (1~9999쪽)' }); // 결정 #134
         if (books.some((b) => b.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요' });
         return res(201, bookView(mkBook(user, { ...body, title })));
       }
@@ -642,12 +643,14 @@ function fakeServer() {
         if (method === 'POST' && sub === '/start') {
           if (b.status !== 'LATER') return res(409, { error: 'NOT_LATER', message: '나중에 읽을 책만 소파에 올릴 수 있어요' });
           if (books.some((x) => x.status === 'READING')) return res(409, { error: 'ALREADY_READING', message: '소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요' });
+          if (body && body.totalPages >= 1) b.totalPages = Math.min(9999, body.totalPages);
+          else if (!b.totalPages) return res(400, { error: 'PAGES_REQUIRED', message: '전체 쪽수를 먼저 입력해 주세요 (1~9999쪽)' });
           Object.assign(b, { status: 'READING', currentPage: 0, startedAt: new Date(srv.now()).toISOString() });
           return res(200, bookView(b));
         }
         if (method === 'PATCH' && !sub) {
           if (body.totalPages !== undefined) b.totalPages = body.totalPages >= 1 ? Math.min(9999, body.totalPages) : null;
-          if (body.currentPage !== undefined) b.currentPage = Math.max(0, body.currentPage || 0);
+          if (body.currentPage !== undefined) b.currentPage = Math.min(Math.max(0, Math.round(body.currentPage) || 0), b.totalPages || 9999); // 전체 쪽수까지로 자른다 (결정 #133)
           return res(200, bookView(b));
         }
         if (method === 'GET' && sub === '/rooms') {

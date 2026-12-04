@@ -31,6 +31,10 @@ public class BookService {
         return v < 1 ? null : (int) Math.min(MAX_PAGES, v);
     }
 
+    private static ApiException pagesRequired() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "PAGES_REQUIRED", "전체 쪽수를 먼저 입력해 주세요 (1~" + MAX_PAGES + "쪽)");
+    }
+
     public static int percent(int current, Integer total) {
         return Math.min(100, Math.max(0, (int) Math.round(current * 100.0 / total)));
     }
@@ -49,10 +53,11 @@ public class BookService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_ISBN", "ISBN은 10자리나 13자리 숫자예요");
         isbn = isbn.isEmpty() ? null : isbn.toUpperCase();
         Integer total = normTotal(b.totalPages());
-        int cur = RequestJson.present(b.currentPage()) && b.currentPage().isNumber() ? (int) Math.max(0, Math.min(MAX_PAGES, b.currentPage().asLong())) : 0;
+        int cur = RequestJson.present(b.currentPage()) && b.currentPage().isNumber() ? (int) Math.max(0, Math.min(MAX_PAGES, Math.round(b.currentPage().asDouble()))) : 0;
         boolean toLater = "LATER".equals(b.status());
         if (b.status() != null && !toLater && !"READING".equals(b.status()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_STATUS", "status는 READING 또는 LATER예요");
+        if (!toLater && total == null) throw pagesRequired();   // 소파에 올릴 때는 전체 쪽수가 꼭 있어야 한다 (결정 #134). 나중에 읽을 책은 없어도 된다
         try {
             Record later = isbn == null ? null : bookRepository.findLaterByIsbn(userId, isbn);
             if (later != null && toLater) return view(owned(userId, later.get("id", Long.class)));   // 이미 담긴 책은 다시 만들지 않는다
@@ -68,12 +73,14 @@ public class BookService {
     }
 
     /** 나중에 읽을 책을 소파에 올린다(LATER → READING). 공유방 기록은 같은 책이라 따라온다 */
-    public BookResponse start(long userId, long id) {
+    public BookResponse start(long userId, long id, JsonNode totalPages) {
         Record cur = owned(userId, id);
         if (!"LATER".equals(cur.get("status", String.class)))
             throw new ApiException(HttpStatus.CONFLICT, "NOT_LATER", "나중에 읽을 책만 소파에 올릴 수 있어요");
+        Integer total = totalPages == null ? null : normTotal(totalPages);   // 요청으로 받은 전체 쪽수가 있으면 그 값, 없으면 담아 둔 값
+        if (total == null && cur.get("total_pages", Integer.class) == null) throw pagesRequired();   // 결정 #134
         try {
-            return view(bookRepository.promoteLater(id, null, 0, clock.instant().toString()));
+            return view(bookRepository.promoteLater(id, total, 0, clock.instant().toString()));
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_READING", "소파에 이미 읽는 책이 있어요. 먼저 완독하거나 하차해 주세요");
         }
@@ -86,8 +93,9 @@ public class BookService {
         int page = cur.get("current_page", Integer.class);
         if (RequestJson.present(b.currentPage())) {
             if (!b.currentPage().isNumber()) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PAGE", "쪽수는 숫자예요");
-            long want = Math.min(MAX_PAGES, b.currentPage().asLong());
-            page = (int) Math.max(page, want); // 현재 쪽은 줄지 않는다
+            long want = Math.min(MAX_PAGES, Math.round(b.currentPage().asDouble()));   // 메모의 쪽과 같이 반올림
+            if (want >= 0) page = (int) (total == null ? want : Math.min(want, total));   // 전체 쪽수까지로 자른다(결정 #133). 전체 쪽수만 줄일 때는 읽은 쪽을 건드리지 않는다.
+            // 소파의 현재 쪽 칸에 직접 쓴 값이라 오타 정정으로 줄일 수 있고 음수는 무시한다(결정 #132). 자동으로 올리는 raisePage만 줄지 않는다
         }
         Record r = bookRepository.updateProgress(total, page, id);
         return view(r);

@@ -32,6 +32,8 @@ function wallRect(x1, x2, z1, z2, fill, y = 0.02) {
 }
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// 입력한 쪽수를 서버와 같은 규칙으로 맞춘다: 반올림, 0~9999 (음수는 0, 숫자가 아니면 0)
+const pageNum = (v) => Math.min(9999, Math.max(0, Math.round(+v) || 0));
 // 고르기 버튼 줄: 선택 상태를 색(on)과 aria-pressed로 함께 낸다
 const segHtml = (act, items, cur) =>
   `<div class="seg">${items.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join('')}</div>`;

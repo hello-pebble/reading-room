@@ -140,7 +140,7 @@ class CampStayTest extends ApiTestBase {
     @Test
     void overlapWithTheLampIsCountedOnce() throws Exception {
         long a = newUser("alice");
-        mvc.perform(POST(a, "/books", Map.of("title", "데미안")));
+        mvc.perform(POST(a, "/books", Map.of("totalPages", 100, "title", "데미안")));
         Room r = openAndAgree(a, "kind", "OWN", "hours", 3);
         long sid = body(mvc.perform(POST(a, "/sessions/start", Map.of())).andReturn()).get("id").asLong();   // 스탠드 03:00
         clock.advance(Duration.ofMinutes(10));

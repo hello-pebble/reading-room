@@ -72,7 +72,7 @@ const rcHash = (s) => {
   return h;
 };
 const rcColor = (s) => SPINE[rcHash(s) % SPINE.length];
-const rcEmpty = (n) => n.messages && !(n.srv && !n.msgLoaded) && !n.messages.some((m) => !m.del); // 서버 방은 글을 열어 보기 전에는 비었다고 단정하지 않는다
+const rcEmpty = (n) => n.hasChat === false || n.messages && !(n.srv && !n.msgLoaded) && !n.messages.some((m) => !m.del); // 서버 방은 글을 열어 보기 전에는 비었다고 단정하지 않는다
 // 내 읽기 위치: 다 읽었거나 포기한 책이면 전부 열림(all), 읽는 중이면 현재 쪽, 아니면 쪽수 없음
 function myPos(n) {
   const b = rcKey(roomBook(n));

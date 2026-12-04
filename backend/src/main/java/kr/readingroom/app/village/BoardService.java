@@ -70,6 +70,7 @@ public class BoardService {
                 state, open, close, closed, deleteAt, r.get("participants", Long.class).intValue(), r.get("max_participants", Integer.class),
                 mine, r.get("joined", Boolean.class), r.get("agreed", Boolean.class), r.get("unread", Boolean.class), r.get("alarm", Boolean.class), r.get("owner_nickname", String.class),
                 visibility, mine || visibility.equals("PUBLIC") ? r.get("invite_code", String.class) : null,   // 공개 방은 입장에 쓰는 코드를 누구에게나 준다 (결정 #101)
-                r.get("book_title", String.class), Boolean.TRUE.equals(r.get("imported", Boolean.class)));
+                r.get("book_title", String.class), Boolean.TRUE.equals(r.get("imported", Boolean.class)),
+                Boolean.TRUE.equals(r.get("has_messages", Boolean.class)));
     }
 }

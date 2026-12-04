@@ -36,7 +36,7 @@ class AvatarTest extends ApiTestBase {
         long u = newUser("alice");
         mvc.perform(PUT(u, "/me/avatar", Map.of("face", "glasses"))).andExpect(status().isBadRequest());
         mvc.perform(PUT(u, "/me/avatar", Map.of("face", "sunglasses"))).andExpect(status().isOk());
-        mvc.perform(POST(u, "/books", Map.of("title", "첫 책")));
+        mvc.perform(POST(u, "/books", Map.of("totalPages", 100, "title", "첫 책")));
         mvc.perform(PUT(u, "/me/avatar", Map.of("face", "glasses")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.avatar.face").value("glasses"));
     }

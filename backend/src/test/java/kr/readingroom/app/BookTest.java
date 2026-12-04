@@ -122,9 +122,11 @@ class BookTest extends ApiTestBase {
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", -5)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentPage").value(30));   // 음수는 무시
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 0))).andExpect(jsonPath("$.currentPage").value(0));
-        // 소수는 반올림(메모의 쪽과 같은 규칙), 9999를 넘으면 9999
+        // 소수는 반올림(메모의 쪽과 같은 규칙), 전체 쪽수(300)를 넘으면 전체 쪽수까지, 전체 쪽수가 없으면 9999까지
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 30.6))).andExpect(jsonPath("$.currentPage").value(31));
-        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 123456))).andExpect(jsonPath("$.currentPage").value(9999));
+        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 123456))).andExpect(jsonPath("$.currentPage").value(300));
+        long free = put(u, Map.of("title", "쪽수 모르는 책", "status", "LATER"));
+        mvc.perform(PATCH(u, "/books/" + free, Map.of("currentPage", 123456))).andExpect(jsonPath("$.currentPage").value(9999));
     }
 
     @Test
@@ -136,9 +138,12 @@ class BookTest extends ApiTestBase {
                 .andExpect(jsonPath("$.totalPages").doesNotExist()).andExpect(jsonPath("$.percent").doesNotExist());
         mvc.perform(PATCH(u, "/books/" + id, Map.of("totalPages", 100)))
                 .andExpect(jsonPath("$.totalPages").value(100)).andExpect(jsonPath("$.percent").value(30));
-        // 현재 쪽이 전체보다 크면 100%로 계산한다
+        // 현재 쪽 칸에 전체보다 큰 값을 쓰면 전체 쪽수까지로 자른다 (결정 #133)
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 130)))
-                .andExpect(jsonPath("$.currentPage").value(130)).andExpect(jsonPath("$.percent").value(100));
+                .andExpect(jsonPath("$.currentPage").value(100)).andExpect(jsonPath("$.percent").value(100));
+        // 전체 쪽수만 줄이면 읽은 쪽은 건드리지 않는다(칸을 고쳐 쓰는 도중에 읽은 기록이 지워지지 않게). 퍼센트만 100으로 막는다
+        mvc.perform(PATCH(u, "/books/" + id, Map.of("totalPages", 80)))
+                .andExpect(jsonPath("$.currentPage").value(100)).andExpect(jsonPath("$.percent").value(100));
         // 상한 9999, 0·음수는 비운 것
         mvc.perform(PATCH(u, "/books/" + id, Map.of("totalPages", 50000))).andExpect(jsonPath("$.totalPages").value(9999));
         mvc.perform(PATCH(u, "/books/" + id, Map.of("totalPages", 0))).andExpect(jsonPath("$.totalPages").doesNotExist());

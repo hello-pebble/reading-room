@@ -35,13 +35,19 @@ function bindRoomEvents() {
         tp = document.getElementById('tp').value;
       r.page = pg === '' ? null : pageNum(pg);
       r.totalPages = Math.round(+tp) >= 1 ? Math.min(9999, Math.round(+tp)) : null;
+      // 현재 쪽 칸에 전체 쪽수보다 큰 값을 쓰면 전체 쪽수까지로 자른다(결정 #133). 전체 쪽수 칸을 줄여 쓸 때는 읽은 쪽을 건드리지 않는다
+      const capped = e.target.id === 'pg' && r.totalPages && r.page > r.totalPages;
+      if (capped) {
+        r.page = r.totalPages;
+        document.getElementById('pg').value = r.page;
+      }
       updProgress(r);
       save();
-      if (API.enabled) queueBookSave(r); // 입력이 멈추면 서버에 한 번 저장한다 (books.js)
+      if (API.enabled) queueBookSave(r, e.target.id === 'pg'); // 입력이 멈추면 서버에 한 번 저장한다 (books.js)
       document.getElementById('pv').textContent = r.totalPages ? r.progress + '%' : '';
       const bar = panel.querySelector('.card .progress i');
       if (bar) bar.style.width = (r.progress || 0) + '%';
-      document.getElementById('pgHint').textContent = pgHint(r);
+      document.getElementById('pgHint').textContent = capped ? '전체 쪽수가 ' + r.totalPages + '쪽이라 ' + r.totalPages + '쪽으로 맞췄어요' : pgHint(r);
       render();
     }
     if (e.target.id === 'bq') {
@@ -192,7 +198,7 @@ function roomAction(act, b) {
     rd.notes.push({ type: panelView.type || 'MEMO', content: c, page: pg, at: today() });
     panelView.draft = '';
     if (pg && (rd.page == null || pg > rd.page)) {
-      rd.page = pg;
+      rd.page = rd.totalPages ? Math.min(pg, rd.totalPages) : pg; // 서버(raisePage)처럼 전체 쪽수까지만
       updProgress(rd);
       toast(pg + '쪽까지 읽은 걸로 기록했어요' + (rd.totalPages ? ' (' + rd.progress + '%)' : ''));
     }

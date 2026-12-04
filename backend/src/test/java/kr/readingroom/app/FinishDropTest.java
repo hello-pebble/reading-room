@@ -51,10 +51,11 @@ class FinishDropTest extends ApiTestBase {
     @Test
     void finishNeverKeepsCurrentPageAboveTotal() throws Exception {
         sofa(200);
-        mvc.perform(PATCH(u, "/books/" + book, Map.of("currentPage", 250)));   // PATCH는 그대로 저장 (percent만 100으로 막는다)
-        assertThat(book().get("currentPage").asInt()).isEqualTo(250);
-        mvc.perform(POST(u, "/books/" + book + "/finish", Map.of())).andExpect(jsonPath("$.currentPage").value(200)).andExpect(jsonPath("$.percent").value(100));
-        assertThat(book().get("currentPage").asInt()).isEqualTo(200);
+        mvc.perform(PATCH(u, "/books/" + book, Map.of("currentPage", 150)));
+        mvc.perform(PATCH(u, "/books/" + book, Map.of("totalPages", 100)));    // 전체 쪽수만 줄이면 읽은 쪽은 그대로 (결정 #133)
+        assertThat(book().get("currentPage").asInt()).isEqualTo(150);
+        mvc.perform(POST(u, "/books/" + book + "/finish", Map.of())).andExpect(jsonPath("$.currentPage").value(100)).andExpect(jsonPath("$.percent").value(100));
+        assertThat(book().get("currentPage").asInt()).isEqualTo(100);
     }
 
     @Test

@@ -114,8 +114,10 @@ async function serverAddBook(title, author, totalPages) {
 // 현재 쪽·전체 쪽: 입력이 멈추면 한 번만 저장한다
 let bookSaveTimer = null,
   bookSavePending = null;
-function queueBookSave(r) {
-  bookSavePending = { id: r.id, currentPage: r.page, totalPages: r.totalPages };
+function queueBookSave(r, pageEdited) {
+  // 전체 쪽수만 고쳤으면 현재 쪽은 보내지 않는다: 서버가 현재 쪽을 전체 쪽수까지로 자르므로, 전체 쪽수를 한 글자씩 고쳐 쓰는 도중에 읽은 기록이 줄지 않게
+  const again = bookSavePending && bookSavePending.id === r.id && bookSavePending.pageEdited;
+  bookSavePending = { id: r.id, currentPage: r.page, totalPages: r.totalPages, pageEdited: !!(pageEdited || again) };
   clearTimeout(bookSaveTimer);
   bookSaveTimer = setTimeout(flushBookSave, BOOK_SAVE_DELAY);
 }
@@ -125,7 +127,7 @@ async function flushBookSave() {
   bookSavePending = null;
   if (!p) return;
   const body = { totalPages: p.totalPages };
-  body.currentPage = p.currentPage == null ? 0 : p.currentPage; // 칸을 비우면 0쪽: 안 보내면 서버에 예전 값이 남아 새로고침하면 되살아난다
+  if (p.pageEdited) body.currentPage = p.currentPage == null ? 0 : p.currentPage; // 칸을 비우면 0쪽: 안 보내면 서버에 예전 값이 남아 새로고침하면 되살아난다
   try {
     await API.patch('/books/' + p.id, body);
   } catch (e) {

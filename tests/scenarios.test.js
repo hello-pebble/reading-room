@@ -3804,7 +3804,9 @@ test('현재 쪽 입력 방어: 9999쪽으로 자르고, 칸을 비우면 서버
     pg.dispatchEvent(new a.w.Event('input', { bubbles: true }));
   };
   type('100000');
-  assert.equal(a.ev('S.reading.page'), 9999, '화면도 서버와 같이 9999에서 멈춘다');
+  assert.equal(a.ev('S.reading.page'), 200, '전체 쪽수(200)까지로 자른다 (결정 #133)');
+  assert.equal(a.doc.getElementById('pg').value, '200', '칸에도 잘린 값이 보인다');
+  assert.match(a.doc.getElementById('pgHint').textContent, /200쪽으로 맞췄어요/);
   type('30.6');
   assert.equal(a.ev('S.reading.page'), 31, '소수는 반올림');
   type('-5');
@@ -3823,5 +3825,20 @@ test('메모 본문의 "N쪽"과 쪽 칸도 9999를 넘지 않는다', () => {
   a.ev(`panelView.draft='123456쪽까지 읽음'`);
   a.click('#panel [data-act=addNote]');
   assert.equal(a.ev('S.reading.notes[0].page'), 9999);
+  fin(a);
+});
+
+test('전체 쪽수를 줄여 써도 읽은 쪽은 줄지 않고 서버에는 전체 쪽수만 보낸다 (고치는 도중 기록 보호)', async () => {
+  const { srv, a } = await bookApp((s) => readingSeed(s));
+  sofa(a);
+  const tp = a.doc.getElementById('tp');
+  tp.value = '30';
+  tp.dispatchEvent(new a.w.Event('input', { bubbles: true }));
+  assert.equal(a.ev('S.reading.page'), 50, '읽은 쪽은 그대로');
+  await settle();
+  await new Promise((r) => setTimeout(r, 80));
+  const last = calls(srv, 'PATCH', /^\/books\/\d+$/).pop();
+  assert.equal(last.body.totalPages, 30);
+  assert.equal(last.body.currentPage, undefined, '쪽 칸을 고치지 않았으면 현재 쪽은 보내지 않는다');
   fin(a);
 });

@@ -87,7 +87,8 @@ public class BookService {
         if (RequestJson.present(b.currentPage())) {
             if (!b.currentPage().isNumber()) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PAGE", "쪽수는 숫자예요");
             long want = Math.min(MAX_PAGES, Math.round(b.currentPage().asDouble()));   // 메모의 쪽과 같이 반올림
-            if (want >= 0) page = (int) want; // 소파의 현재 쪽 칸에 직접 쓴 값이라 오타 정정으로 줄일 수 있다. 음수는 무시 (자동으로 올리는 raisePage만 줄지 않는다, 결정 #132)
+            if (want >= 0) page = (int) (total == null ? want : Math.min(want, total));   // 전체 쪽수까지로 자른다(결정 #133). 전체 쪽수만 줄일 때는 읽은 쪽을 건드리지 않는다.
+            // 소파의 현재 쪽 칸에 직접 쓴 값이라 오타 정정으로 줄일 수 있고 음수는 무시한다(결정 #132). 자동으로 올리는 raisePage만 줄지 않는다
         }
         Record r = bookRepository.updateProgress(total, page, id);
         return view(r);

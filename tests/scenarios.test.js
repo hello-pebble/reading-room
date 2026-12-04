@@ -2293,7 +2293,7 @@ test('서버 이웃집 방문: 이미 다른 이웃의 책이 꽂힌 집은 새�
   const empty = a.ev(`NEIGHBORS.findIndex((n) => n.name === '빈 집')`);
   await visit(a, empty);
   assert.equal(a.ev('VIEW'), 'village', '빈 집에는 들어가지 않아요');
-  assert.match(text(a, 'toast'), /아직 친구가 살지 않는 집이에요/);
+  assert.match(text(a, 'toast'), /아직 아무도 살지 않는 집이에요/);
   assert.equal(a.ev('panelOpen'), 'friends', '빈 집을 누르면 친구 창이 열려요');
   a.ev('closePanel()');
   const i = houseOf(a, '다람');
@@ -3685,5 +3685,102 @@ test('60분 확인 배너: 서버 연결 모드에서는 "(알림 예시)" 설�
   assert.match(text(a, 'notice'), /아직 읽고 있어요\?/);
   assert.doesNotMatch(text(a, 'notice'), /알림 예시/, '서버 연결 모드에는 진짜 알림이 있다');
   assert.ok(a.doc.querySelector('#notice [data-n=cont]') && a.doc.querySelector('#notice [data-n=stop]'), '[계속]·[스탠드 끄기] 버튼은 그대로');
+  fin(a);
+});
+
+// ===== 앱 UI/UX 점검 12건 =====
+test('메모 본문의 "42쪽"을 읽어 현재 쪽을 올린다. 쪽 칸이 있으면 칸이 먼저다', () => {
+  const a = load();
+  a.ev(`S.reading={id:1,title:'사피엔스',author:'a',page:20,totalPages:640,progress:3,notes:[],startedAt:'2026.12.01'}; openF('sofa')`);
+  a.ev(`panelView.draft='42쪽까지 읽음. 인지혁명 부분이 인상적'`);
+  a.click('#panel [data-act=addNote]');
+  assert.equal(a.ev('S.reading.page'), 42);
+  assert.equal(a.ev('S.reading.notes[0].page'), 42);
+  a.ev(`panelView.draft='메모'`);
+  a.doc.getElementById('np').value = '50';
+  a.click('#panel [data-act=addNote]');
+  assert.equal(a.ev('S.reading.page'), 50);
+  fin(a);
+});
+
+test('소파 창 기록 찾기: 종류·검색어로 거르고 삭제 번호는 원래 순서를 지킨다', () => {
+  const a = load();
+  a.ev(`S.reading={id:1,title:'t',author:'a',page:1,totalPages:100,progress:1,startedAt:'2026.12.01',notes:[{type:'MEMO',content:'사과',at:'2026.12.01'},{type:'QUOTE',content:'바나나',at:'2026.12.01'},{type:'MEMO',content:'포도',at:'2026.12.01'}]}; openF('sofa')`);
+  a.click('#panel [data-act=nfilter][data-v=QUOTE]');
+  assert.match(text(a, 'nlist'), /바나나/);
+  assert.doesNotMatch(text(a, 'nlist'), /사과|포도/);
+  assert.equal(a.doc.querySelector('#nlist [data-act=delNote]').dataset.i, '1');
+  a.click('#panel [data-act=nfilter][data-v=""]');
+  a.doc.getElementById('nq').value = '포도';
+  a.doc.getElementById('nq').dispatchEvent(new a.w.Event('input', { bubbles: true }));
+  assert.doesNotMatch(text(a, 'nlist'), /사과|바나나/);
+  fin(a);
+});
+
+test('고르기 버튼은 선택 상태를 aria-pressed로도 낸다', () => {
+  const a = load();
+  a.ev("VIEW='village';openV('fire:new')");
+  a.click('#panel [data-act=rkind][data-v=OWN]');
+  assert.equal(a.doc.querySelector('#panel [data-act=rkind][data-v=OWN]').getAttribute('aria-pressed'), 'true');
+  assert.equal(a.doc.querySelector('#panel [data-act=rkind][data-v=SAME]').getAttribute('aria-pressed'), 'false');
+  fin(a);
+});
+
+test('예약 모닥불: 시각 칸에 이름표·기본값(10분 뒤)·안내가 있고 10분 안은 막는다', () => {
+  const a = load();
+  a.ev("VIEW='village';openV('fire:new')");
+  a.click('#panel [data-act=rkind][data-v=OWN]');
+  a.click('#panel [data-act=rstart][data-v=later]');
+  assert.ok(a.doc.querySelector('label[for=rwhen]'));
+  assert.ok(a.doc.getElementById('rwhen').value, '기본값이 채워져 있다');
+  assert.match(text(a, 'panel'), /10분 뒤부터/);
+  a.ev(`panelView.nf.when = localInput(Date.now() + 5 * 60000)`);
+  a.click('#panel [data-act=rcreate]');
+  assert.match(text(a, 'rerr'), /10분 뒤부터/);
+  fin(a);
+});
+
+test('지난 방 카드: 호스트·인원이 붙어 같은 제목이어도 구분되고, 마을 게시판은 열린 방이 없으면 안내한다', () => {
+  const a = load();
+  const sub = a.ev(`roomSub({kind:'CLOSED',deleteAt:Date.now()+2*DAY,owner:'하늘',people:4,mine:false})`);
+  assert.match(sub, /하늘 · 4명 · 가져오기 마감 D-/);
+  a.ev(`S.news=[{id:'c1',kind:'CLOSED',title:'사피엔스',deleteAt:Date.now()+2*DAY,messages:[],people:2,owner:'x'}]`);
+  assert.match(a.ev('boardPanel()'), /지금은 열린 모닥불이 없어요/);
+  fin(a);
+});
+
+test('거울 잠금 아이템에 읽은 권수 진행도가 보인다', () => {
+  const a = load();
+  a.ev(`S.finished=S.finished.slice(0,3); openF('mirror')`);
+  assert.match(text(a, 'panel'), /비니 · 3\/10권/);
+  fin(a);
+});
+
+test('오늘의 방: 머리말 버튼으로 열고 가구 버튼으로 간다', () => {
+  const a = load();
+  a.click('#todayBtn');
+  assert.equal(a.ev('panelOpen'), 'today');
+  assert.match(text(a, 'panel'), /오늘의 방/);
+  a.click('#panel [data-act=home][data-f=sofa]');
+  assert.equal(a.ev('panelOpen'), 'sofa');
+  fin(a);
+});
+
+test('읽는 중인 책으로 연 방은 "아직 다 읽지 않은 책"이라고 안내한다', () => {
+  const a = load();
+  a.ev(`S.reading={id:1,title:'사피엔스',author:'a',page:20,totalPages:640,progress:3,notes:[],startedAt:'2026.12.01'}; S.finished=[]; S.dropped=[]`);
+  const n = `{id:'x',rtype:'SAME',book:'사피엔스',title:'사피엔스 같이 읽기'}`;
+  assert.match(a.ev(`rcSpoilBar(${n})`), /다 읽지 않은 책/);
+  a.ev(`S.reading=null`);
+  assert.match(a.ev(`rcSpoilBar(${n})`), /안 읽은 책/);
+  fin(a);
+});
+
+test('안내 토스트는 사라진 뒤 문구도 비운다', async () => {
+  const a = load();
+  a.ev(`toast('임시 안내')`);
+  assert.equal(text(a, 'toast'), '임시 안내');
+  await new Promise((r) => setTimeout(r, 2700));
+  assert.equal(text(a, 'toast'), '');
   fin(a);
 });

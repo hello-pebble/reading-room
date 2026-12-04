@@ -62,7 +62,7 @@ function serverVisitNeighbor(id) {
     toast('친구 목록을 불러오지 못했어요');
     return openFriends('list'); // 친구 창의 [다시 시도]와 [집 방문]
   }
-  toast('아직 친구가 살지 않는 집이에요');
+  toast('아직 아무도 살지 않는 집이에요'); // 사는 사람이 있는 집(친구가 아니어도)은 위에서 방문으로 간다
   openFriends(FR.list && FR.list.length ? 'add' : 'list');
 }
 // 서버에 그 집을 묻는다(친구가 아니면 403, 없는 번호는 404). 실패하면 문구를 보이고 null

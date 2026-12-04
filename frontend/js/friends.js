@@ -106,12 +106,15 @@ function frRecent() {
     ...(panelView.results || []).map((p) => p.publicId),
   ]);
   const seen = new Map();
-  const add = (pid, name) => {
-    if (pid && name && !known.has(pid) && !seen.has(pid)) seen.set(pid, name);
+  const add = (pid, name, ts) => {
+    if (pid && name && !known.has(pid) && !seen.has(pid)) seen.set(pid, { name, ts });
   };
-  for (const m of S.plaza.slice().reverse()) add(m.publicId, m.who);
+  for (const m of S.plaza.slice().reverse()) add(m.publicId, m.who, m.ts); // 광장 말은 마지막으로 본 때를 안다
   for (const n of S.news) for (const p of n.parts || []) add(p.publicId, p.nickname);
-  return [...seen].slice(0, 10).map(([publicId, nickname]) => ({ publicId, nickname }));
+  const list = [...seen].slice(0, 10).map(([publicId, v]) => ({ publicId, nickname: v.name, ts: v.ts }));
+  // 같은 닉네임이 둘 이상이면 공개 번호 끝 4자리로 구분한다
+  const dup = new Set(list.map((p) => p.nickname).filter((x, i, a) => a.indexOf(x) !== i));
+  return list.map((p) => ({ ...p, tag: dup.has(p.nickname) ? '#' + String(p.publicId).slice(-4) : '' }));
 }
 
 function friendsPanel() {
@@ -194,7 +197,9 @@ function frAddHtml() {
       : '') +
     (recent.length
       ? '<label>최근 광장·모닥불에서 만난 사람</label>' +
-        recent.map((p) => frRow(p, `<button data-act="frAsk" data-pid="${esc(p.publicId)}">친구 요청</button>`)).join('')
+        recent
+          .map((p) => ({ ...p, nickname: p.nickname + (p.tag ? ' ' + p.tag : '') + (p.ts ? ' · ' + mmdd(p.ts) + ' ' + fmtClock(p.ts) : '') }))
+          .map((p) => frRow(p,`<button data-act="frAsk" data-pid="${esc(p.publicId)}">친구 요청</button>`)).join('')
       : '')
   );
 }

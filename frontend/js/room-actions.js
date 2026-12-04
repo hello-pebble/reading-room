@@ -50,6 +50,10 @@ function bindRoomEvents() {
     if (e.target.id === 'btp') {
       panelView.tp = e.target.value;
     }
+    if (e.target.id === 'nq') {
+      panelView.nq = e.target.value;
+      document.getElementById('nlist').innerHTML = noteListHTML(S.reading);
+    }
     if (e.target.id === 'nc') {
       panelView.draft = e.target.value;
       document.getElementById('ncE').textContent = '';
@@ -161,6 +165,11 @@ function roomAction(act, b) {
     toast('소파에 『' + lb.title + '』' + eulReul(lb.title) + ' 올렸어요. 공유방 기록이 따라왔어요');
     return true;
   }
+  if (act === 'nfilter') {
+    panelView.nt = b.dataset.v;
+    renderPanel();
+    return true;
+  }
   if (act === 'type') {
     panelView.type = b.dataset.t;
     renderPanel();
@@ -172,7 +181,9 @@ function roomAction(act, b) {
       document.getElementById('ncE').textContent = '내용을 입력해 주세요';
       return true;
     }
-    const pg = Math.max(0, Math.round(+document.getElementById('np').value)) || null,
+    // 쪽 칸이 비었으면 본문의 "42쪽"에서 읽는다
+    const m = c.match(/(\d{1,5})\s*쪽/),
+      pg = Math.max(0, Math.round(+document.getElementById('np').value)) || (m ? +m[1] : null) || null,
       rd = S.reading;
     if (API.enabled) {
       serverAddNote(c, pg);

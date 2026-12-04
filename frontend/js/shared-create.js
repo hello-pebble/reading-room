@@ -13,8 +13,8 @@ function createPanel() {
   }
   const nf = panelView.nf || (panelView.nf = RDEF()),
     same = nf.kind === 'SAME';
-  const seg = (act, items, cur) =>
-    `<div class="seg">${items.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const seg = segHtml;
+  if (nf.start === 'later' && !nf.when) nf.when = localInput(Date.now() + RLEAD);
   const opts = [
     ...(S.reading ? [['sofa', '지금 읽는 책 · 『' + S.reading.title + '』']] : []),
     ...S.finished.map((b, i) => ['shelf:' + i, '책장 · 『' + b.title + '』']),
@@ -44,7 +44,7 @@ function createPanel() {
     ],
     nf.start,
   )}
-  ${nf.start === 'later' ? `<input id="rwhen" type="datetime-local" value="${esc(nf.when)}" style="margin-top:6px">` : ''}
+  ${nf.start === 'later' ? `<label for="rwhen">시작할 날짜와 시각</label><input id="rwhen" type="datetime-local" value="${esc(nf.when)}" min="${localInput(Date.now() + RLEAD)}"><p class="muted" style="margin:6px 0 0">예약은 지금부터 10분 뒤부터 할 수 있어요.</p>` : ''}
   <label>진행 시간</label>${seg(
     'rhours',
     [1, 2, 3, 4, 5, 6, 7].map((h) => [h, h + '시간']),
@@ -69,7 +69,13 @@ function createPanel() {
   <div class="foot" style="margin-top:14px"><button class="primary" data-act="rcreate" style="width:100%">모닥불 피우기</button></div>`
   );
 }
-const kstDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+const RLEAD = 10 * 60000; // 예약은 지금부터 10분 뒤부터
+// datetime-local 입력칸 값(기기 시간대 'YYYY-MM-DDTHH:mm')
+const localInput = (t) => {
+  const d = new Date(t - new Date(t).getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0, 16);
+};
+const kstDay =(t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
 // 서버 연결 모드의 오늘 개설 횟수는 서버가 센다(취소한 방 포함). 창을 열 때 한 번 받는다
 function roomQuotaText() {
   if (panelView.quota) return panelView.quota.madeToday;
@@ -103,7 +109,7 @@ function createRoom() {
   let opens = now;
   if (nf.start === 'later') {
     opens = new Date(nf.when).getTime();
-    if (!(opens > now + 60000)) return err('시작 시각은 지금보다 뒤로 정해 주세요');
+    if (!(opens >= now + RLEAD)) return err('예약은 지금부터 10분 뒤부터 할 수 있어요');
   }
   const name = (nf.name || '').trim() || defaultRoomName(nf),
     closes = opens + nf.hours * HOUR;

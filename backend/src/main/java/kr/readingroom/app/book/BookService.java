@@ -87,7 +87,7 @@ public class BookService {
         if (RequestJson.present(b.currentPage())) {
             if (!b.currentPage().isNumber()) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PAGE", "쪽수는 숫자예요");
             long want = Math.min(MAX_PAGES, b.currentPage().asLong());
-            page = (int) Math.max(page, want); // 현재 쪽은 줄지 않는다
+            if (want >= 0) page = (int) want; // 소파의 현재 쪽 칸에 직접 쓴 값이라 오타 정정으로 줄일 수 있다. 음수는 무시 (자동으로 올리는 raisePage만 줄지 않는다, 결정 #132)
         }
         Record r = bookRepository.updateProgress(total, page, id);
         return view(r);

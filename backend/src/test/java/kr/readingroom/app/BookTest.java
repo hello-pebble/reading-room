@@ -110,18 +110,18 @@ class BookTest extends ApiTestBase {
     }
 
     @Test
-    void currentPageNeverDecreasesAndPercentIsServerComputed() throws Exception {
+    void directPageInputCanLowerButNegativeIsIgnoredAndPercentIsServerComputed() throws Exception {
         long u = newUser("alice");
         long id = put(u, Map.of("title", "책", "totalPages", 300));
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 150)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentPage").value(150)).andExpect(jsonPath("$.percent").value(50));
-        // 줄이면 무시
-        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 40)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.currentPage").value(150)).andExpect(jsonPath("$.percent").value(50));
+        // 소파의 현재 쪽 칸에 직접 쓴 값은 오타 정정으로 줄일 수 있다 (결정 #132). 메모 등 자동 올림만 줄지 않는다
+        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 30)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentPage").value(30)).andExpect(jsonPath("$.percent").value(10));
+        mvc.perform(GET(u, "/books/" + id)).andExpect(jsonPath("$.currentPage").value(30));   // 새로고침해도 그대로
         mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", -5)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.currentPage").value(150));
-        // 더 작은 값(100)을 다시 보내도 150쪽·50% 그대로
-        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 100))).andExpect(jsonPath("$.percent").value(50));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentPage").value(30));   // 음수는 무시
+        mvc.perform(PATCH(u, "/books/" + id, Map.of("currentPage", 0))).andExpect(jsonPath("$.currentPage").value(0));
     }
 
     @Test

@@ -3784,3 +3784,13 @@ test('안내 토스트는 사라진 뒤 문구도 비운다', async () => {
   assert.equal(text(a, 'toast'), '');
   fin(a);
 });
+
+test('대화 0건인 종료 방은 동의 전에도 가져오기 버튼 대신 "대화 없음"을 보인다 (결정 #130)', async () => {
+  const { a } = await roomApp();
+  const empty = `{id:'e',kind:'CLOSED',srv:true,sid:9,agreed:false,done:false,hasChat:false,messages:[],deleteAt:Date.now()+2*DAY}`;
+  const full = `{id:'f',kind:'CLOSED',srv:true,sid:10,agreed:false,done:false,hasChat:true,messages:[],deleteAt:Date.now()+2*DAY}`;
+  assert.match(a.ev(`importAct(${empty})`), /대화 없음/);
+  assert.doesNotMatch(a.ev(`importAct(${empty})`), /data-act="import"/);
+  assert.match(a.ev(`importAct(${full})`), /동의하고 가져오기/);
+  fin(a);
+});

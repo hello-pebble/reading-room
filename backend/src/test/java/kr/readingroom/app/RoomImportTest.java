@@ -147,11 +147,13 @@ class RoomImportTest extends ApiTestBase {
         long ba = book(a, ISBN, "데미안", "DONE");
         Room r = roomWith(m("kind", "SAME", "isbn", ISBN, "bookId", ba, "title", "금요일 독서회"), a, Map.of());
         mvc.perform(GET(a, "/rooms")).andExpect(jsonPath("$[0].title").value("금요일 독서회"))
-                .andExpect(jsonPath("$[0].bookTitle").value("데미안")).andExpect(jsonPath("$[0].imported").value(false));
+                .andExpect(jsonPath("$[0].bookTitle").value("데미안")).andExpect(jsonPath("$[0].imported").value(false))
+                .andExpect(jsonPath("$[0].hasMessages").value(false));   // 대화 0건: 화면이 가져오기를 숨긴다
         mvc.perform(GET(a, "/rooms/quota")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.madeToday").value(1)).andExpect(jsonPath("$.maxPerDay").value(3))
                 .andExpect(jsonPath("$.live").value(1)).andExpect(jsonPath("$.maxLive").value(2));
         say(a, r, "좋았어요", null);
+        mvc.perform(GET(a, "/rooms")).andExpect(jsonPath("$[0].hasMessages").value(true));
         end(a, r);
         mvc.perform(POST(a, "/rooms/" + r.id() + "/import", Map.of())).andExpect(status().isCreated());
         mvc.perform(GET(a, "/rooms")).andExpect(jsonPath("$[0].imported").value(true));

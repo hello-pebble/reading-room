@@ -28,6 +28,7 @@ function roomFromServer(r) {
     opensAt: opens,
     closesAt: closes,
     alarm: !!r.alarm,
+    hasChat: r.hasMessages, // 대화 0건이면 false: 동의 전에도 가져오기를 숨긴다 (결정 #130)
     done: !!r.imported, // 내 서재로 가져왔는지는 서버가 기억한다(다른 기기에서도 같다)
     messages: [],
     members: [],

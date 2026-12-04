@@ -46,21 +46,29 @@ function sofaPanel() {
   <div class="progress" style="margin:8px 0 4px"><i style="width:${r.progress || 0}%"></i></div>
   <div class="muted" id="pgHint">${pgHint(r)}</div></div>
   <label>오늘 읽은 부분 남기기</label>
-  <div class="seg"><button data-act="type" data-t="MEMO" class="${type === 'MEMO' ? 'on' : ''}">메모</button><button data-act="type" data-t="QUOTE" class="${type === 'QUOTE' ? 'on' : ''}">인용구</button></div>
+  <div class="seg"><button data-act="type" data-t="MEMO" class="${type === 'MEMO' ? 'on' : ''}" aria-pressed="${type === 'MEMO'}">메모</button><button data-act="type" data-t="QUOTE" class="${type === 'QUOTE' ? 'on' : ''}" aria-pressed="${type === 'QUOTE'}">인용구</button></div>
   <textarea id="nc" style="margin-top:8px" placeholder="${type === 'QUOTE' ? '마음에 남은 문장을 그대로 적어요' : '읽으면서 든 생각을 적어요'}">${esc(panelView.draft || '')}</textarea>
   <div class="err" id="ncE"></div>
   <div class="row" style="margin-top:6px"><input id="np" type="number" min="1" placeholder="쪽 (선택)" style="width:110px"><button class="primary grow" data-act="addNote">추가</button></div>
-  <div style="margin-top:10px">${
-    r.notes.length
-      ? r.notes
-          .slice()
-          .reverse()
-          .map((n, ix) => noteHTML(n, r.notes.length - 1 - ix, true))
-          .join('')
-      : '<p class="muted">아직 남긴 기록이 없어요.</p>'
-  }</div>
+  ${
+    r.notes.length >= 3
+      ? `<div class="row" style="margin-top:10px"><input id="nq" type="search" placeholder="기록 찾기" aria-label="기록 찾기" value="${esc(panelView.nq || '')}"><div class="seg">${[['', '전체'], ['MEMO', '메모'], ['QUOTE', '인용구']].map(([v, l]) => `<button data-act="nfilter" data-v="${v}" class="${(panelView.nt || '') === v ? 'on' : ''}" aria-pressed="${(panelView.nt || '') === v}">${l}</button>`).join('')}</div></div>`
+      : ''
+  }
+  <div style="margin-top:10px" id="nlist">${noteListHTML(r)}</div>
   <div class="row foot" style="margin-top:14px"><button data-act="drop">하차</button><button class="primary grow" data-act="finish">완독</button></div>`
   );
+}
+// 소파 창의 기록 목록. 검색어(panelView.nq)와 종류(panelView.nt)로 거르되 삭제용 번호는 원래 순서를 지킨다
+function noteListHTML(r) {
+  if (!r.notes.length) return '<p class="muted">아직 남긴 기록이 없어요.</p>';
+  const q = (panelView.nq || '').trim().toLowerCase(),
+    t = panelView.nt || '';
+  const rows = r.notes
+    .map((n, i) => [n, i])
+    .filter(([n]) => (!t || n.type === t) && (!q || n.content.toLowerCase().includes(q)))
+    .reverse();
+  return rows.length ? rows.map(([n, i]) => noteHTML(n, i, true)).join('') : '<p class="muted">찾는 기록이 없어요.</p>';
 }
 function noteHTML(n, ix, del) {
   // 쪽수·날짜는 있는 것만 '·'로 잇는다. 삭제는 카드 오른쪽 위의 휴지통 아이콘(카드 높이가 바뀌지 않게)
@@ -118,7 +126,7 @@ function lampPanel() {
     return (
       head('직접 기록') +
       `<p class="muted">스탠드를 못 켜고 밖에서 읽었을 때 쓰세요.</p>
-   <label>언제</label><div class="seg"><button data-act="mday" data-d="0" class="${(v.day || 0) == 0 ? 'on' : ''}">오늘</button><button data-act="mday" data-d="1" class="${v.day == 1 ? 'on' : ''}">어제</button></div>
+   <label>언제</label><div class="seg"><button data-act="mday" data-d="0" class="${(v.day || 0) == 0 ? 'on' : ''}" aria-pressed="${(v.day || 0) == 0}">오늘</button><button data-act="mday" data-d="1" class="${v.day == 1 ? 'on' : ''}" aria-pressed="${v.day == 1}">어제</button></div>
    <label for="mm">읽은 시간 (분)</label><input id="mm" type="number" min="1" max="600" placeholder="30"><div class="err" id="mmE"></div>
    <div class="row foot" style="margin-top:12px"><button data-act="back2">뒤로</button><button class="primary grow" data-act="manualSave">기록하기</button></div>`
     );
@@ -194,7 +202,7 @@ function mirrorPanel() {
     list
       .map(([v, n]) => {
         const lk = lock[k] && lock[k](v);
-        return `<button class="acc ${a[k] === v ? 'on' : ''}" data-act="av" data-k="${k}" data-v="${v}" ${lk ? 'disabled' : ''}>${n}${lk ? (k === 'face' ? ' · 첫 책 기록 후' : ' · 10권 읽으면') : ''}</button>`;
+        return `<button class="acc ${a[k] === v ? 'on' : ''}" data-act="av" data-k="${k}" data-v="${v}" ${lk ? 'disabled' : ''}>${n}${lk ? (k === 'face' ? ' · 첫 책 기록 후' : ' · ' + fc + '/10권') : ''}</button>`;
       })
       .join('');
   const img = G3 ? `<img src="${G3.snap(a, 'body')}" alt="유령 미리보기">` : '';
@@ -278,7 +286,7 @@ function windowPanel() {
         return actCard(
           `<span class="badge ${c}">${l}</span>${rcUnread(n) ? '<span class="badge">새 글</span>' : ''}`,
           esc(n.title),
-          esc(roomSub(n)),
+          esc([roomSub(n), n.kind === 'CLOSED' ? n.period : ''].filter(Boolean).join(' · ')),
           act,
         );
       })

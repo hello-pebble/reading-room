@@ -17,7 +17,8 @@ const clockEnd = (t) => (sameDay(t, Date.now()) ? '' : mmdd(t) + ' ') + fmtClock
 const timeRange = (a, b) => mmdd(a) + ' ' + fmtClock(a) + ' ~ ' + (sameDay(a, b) ? '' : mmdd(b) + ' ') + fmtClock(b);
 const roomLeft = (n) => (n.deleteAt ? Math.max(0, Math.ceil((n.deleteAt - Date.now()) / DAY)) : 0);
 const roomSub = (n) => {
-  if (n.kind === 'CLOSED' && n.deleteAt) return (n.done ? '가져옴 · ' : '') + '가져오기 마감 D-' + roomLeft(n);
+  if (n.kind === 'CLOSED' && n.deleteAt) // 같은 제목의 방이 여럿이어도 구분되게 호스트·인원을 붙인다
+    return [n.done ? '가져옴' : '', !n.mine && n.owner ? n.owner : '', n.people ? n.people + '명' : '', '가져오기 마감 D-' + roomLeft(n)].filter(Boolean).join(' · ');
   if (n.mine && n.kind === 'SOON')
     return mmdd(n.opensAt) + ' ' + fmtClock(n.opensAt) + ' 개방 · ' + n.people + '/' + n.max + '명';
   if (n.mine && n.kind === 'OPEN') return clockEnd(n.closesAt) + ' 종료 · ' + n.people + '/' + n.max + '명 참여 중';
@@ -214,7 +215,9 @@ const importAct = (n) =>
     ? '<span class="muted" title="내 서재로 가져옴">가져옴 ✓</span>'
     : rcEmpty(n)
       ? '<span class="muted" title="가져올 대화가 없어요">대화 없음</span>'
-      : cardBtn('import', n.id, '가져오기', '내 서재로 가져오기', true);
+      : n.agreed === false && API.enabled
+        ? cardBtn('import', n.id, '동의하고 가져오기', "보관에 동의하고 내 서재로 가져오기 · 다른 사람 이름은 '참여자 A'처럼 바뀌어요", true)
+        : cardBtn('import', n.id, '가져오기', '내 서재로 가져오기', true);
 
 // ===== 모닥불 피우기 (공유방 개설) =====
 const RDEF = () => ({

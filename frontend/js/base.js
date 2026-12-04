@@ -32,6 +32,9 @@ function wallRect(x1, x2, z1, z2, fill, y = 0.02) {
 }
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// 고르기 버튼 줄: 선택 상태를 색(on)과 aria-pressed로 함께 낸다
+const segHtml = (act, items, cur) =>
+  `<div class="seg">${items.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join('')}</div>`;
 // 책 제목 뒤 목적격 조사: 끝 괄호·문장부호를 건너뛴 마지막 글자의 받침으로 고른다. 숫자는 읽는 소리로, 그 밖(영문 등)은 '을(를)'
 function eulReul(title) {
   const c = String(title).replace(/[\s\p{P}\p{S}]+$/u, '').slice(-1);

@@ -19,6 +19,7 @@
   <div class="avatar-dot" id="hdrAvatar" aria-hidden="true"></div>
   <div class="who"><b id="hdrName">내 방</b><small id="hdrStats"></small></div>
   <div class="top-actions">
+   <button class="reset" id="todayBtn" type="button">오늘의 방</button>
    <button class="reset" id="nickBtn" type="button" hidden>닉네임 바꾸기</button>
    <button class="reset" id="accountBtn" type="button" hidden>내 계정</button>
    <button class="reset" id="logoutBtn" type="button" hidden>로그아웃</button>
@@ -50,7 +51,7 @@
 </div>
 <div class="backdrop" id="backdrop"><aside class="panel" id="panel" role="dialog" aria-modal="true" aria-live="polite"></aside></div>
 <div class="tip" id="tip"></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"><\/script>')</script>
 <script src="config.js"></script>

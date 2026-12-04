@@ -99,7 +99,7 @@ async function serverCreateRoom(nf, err) {
   }
   if (nf.start === 'later') {
     const opens = new Date(nf.when).getTime();
-    if (!(opens > Date.now() + 60000)) return err('시작 시각은 지금보다 뒤로 정해 주세요');
+    if (!(opens >= Date.now() + RLEAD)) return err('예약은 지금부터 10분 뒤부터 할 수 있어요');
     body.openAt = new Date(opens).toISOString();
   }
   ROOM_BUSY.create = true;
@@ -171,6 +171,8 @@ function serverRoomAct(n, name, ok) {
     close: () => API.post('/rooms/' + n.sid + '/close'),
     alarm: () => (n.alarm ? API.del('/rooms/' + n.sid + '/alarm') : API.put('/rooms/' + n.sid + '/alarm')),
     import: async () => {
+      // 끝난 방은 입장 카드가 없어, 아직 동의 전이면 버튼이 동의를 겸한다(서버는 종료 후 3일 보관 안에서 동의를 받는다)
+      if (!n.agreed) await API.post('/rooms/' + n.sid + '/agree');
       const res = await API.post('/rooms/' + n.sid + '/import');
       await loadBooks(); // 새로 담긴 나중에 읽을 책·바뀐 책 상태를 가져온다
       return res;

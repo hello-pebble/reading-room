@@ -277,9 +277,10 @@ function boardPanel() {
   };
   return (
     head('마을 게시판') +
-    (S.news.length
-      ? sec('열린 방', 'OPEN') + sec('곧 열릴 방', 'SOON') + sec('지난 방', 'CLOSED')
-      : '<p class="muted">지금 열린 공유방이 없어요.</p>') +
+    (S.news.some((n) => n.kind !== 'CLOSED') ? '' : '<p class="muted">지금은 열린 모닥불이 없어요. 첫 모닥불을 피워 보세요.</p>') +
+    sec('열린 방', 'OPEN') +
+    sec('곧 열릴 방', 'SOON') +
+    sec('지난 방', 'CLOSED') +
     '<button class="primary" data-act="newRoom" style="width:100%;margin-top:10px">모닥불 피우기</button>' +
     friendsButtonHtml() + // 서버 연결 모드에서만 (결정 #107)
     joinCodeHtml() +

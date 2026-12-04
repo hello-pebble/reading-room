@@ -7,7 +7,11 @@ function toast(m) {
   t.textContent = m;
   t.classList.add('show');
   clearTimeout(tt);
-  tt = setTimeout(() => t.classList.remove('show'), 2200);
+  tt = setTimeout(() => {
+    t.classList.remove('show');
+    // 페이드가 끝난 뒤 문구를 비운다: 사라진 안내가 다른 창에서 읽히지 않게
+    tt = setTimeout(() => (t.textContent = ''), 300);
+  }, 2200);
 }
 
 // panel
@@ -78,6 +82,7 @@ function renderPanel() {
     panel.innerHTML = '';
     return;
   }
+  if (f === 'today') h = homeCard();
   if (f === 'sofa') h = sofaPanel();
   if (f === 'lamp') h = lampPanel();
   if (f === 'shelf') h = shelfPanel();

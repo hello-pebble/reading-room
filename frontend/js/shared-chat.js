@@ -86,6 +86,7 @@ function rcSpoil(n) {
   const k = rcKey(roomBook(n));
   return ![...S.finished, ...(S.dropped || [])].some((b) => rcKey(b.title) === k);
 }
+const rcReading = (n) => !!S.reading && rcKey(S.reading.title) === rcKey(roomBook(n)); // 지금 소파에서 읽는 책이면 '안 읽은'이 아니라 '다 읽지 않은'
 const rcLater = (n) => S.later.some((b) => rcKey(b.title) === rcKey(roomBook(n)));
 function rcUnread(n) {
   if (n.srv) return !!n.unread; // 새 글 별은 서버가 센다 (rooms.js)
@@ -241,7 +242,7 @@ function rcAfter(id) {
 }
 function rcSpoilBar(n) {
   if (!rcSpoil(n)) return '';
-  return `<div class="rspoil bar"><span class="grow">📖 안 읽은 책 · 스포 주의</span>${rcLater(n) ? '<span>담았어요 ✓</span>' : `<button data-act="rcLater" data-id="${n.id}">나중에 읽을 책에 담기</button>`}</div>`;
+  return `<div class="rspoil bar"><span class="grow">📖 ${rcReading(n) ? '다 읽지 않은' : '안 읽은'} 책 · 스포 주의</span>${rcLater(n) ? '<span>담았어요 ✓</span>' : `<button data-act="rcLater" data-id="${n.id}">나중에 읽을 책에 담기</button>`}</div>`;
 }
 function rcBand(n) {
   if (n.kind !== 'CLOSED') return '';
@@ -368,7 +369,7 @@ function roomPanel(id) {
     return (
       head(t) +
       roomCard(n, true, true) +
-      `<div class="card"><b>들어가기 전에</b><p style="margin:6px 0 0">이 방의 글은 종료 후 3일 뒤에 사라져요. 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>${rcSpoil(n) ? '<p class="rspoil">📖 아직 읽지 않은 책이에요. 대화에 줄거리나 결말이 나올 수 있어요. 들어가서 내용을 보고 "나중에 읽을 책"에 담을 수도 있어요.</p>' : ''}</div><div class="foot"><div class="row"><button class="grow" data-act="rcNo">취소</button><button class="primary grow" data-act="rcAgree" data-id="${n.id}">동의하고 들어가기</button></div></div>`
+      `<div class="card"><b>들어가기 전에</b><p style="margin:6px 0 0">이 방의 글은 종료 후 3일 뒤에 사라져요. 내 서재로 가져가면 다른 사람 이름은 '참여자 A'처럼 바뀌어요.</p>${rcSpoil(n) ? '<p class="rspoil">📖 아직 ' + (rcReading(n) ? '다 ' : '') + '읽지 않은 책이에요. 대화에 줄거리나 결말이 나올 수 있어요. 들어가서 내용을 보고 "나중에 읽을 책"에 담을 수도 있어요.</p>' : ''}</div><div class="foot"><div class="row"><button class="grow" data-act="rcNo">취소</button><button class="primary grow" data-act="rcAgree" data-id="${n.id}">동의하고 들어가기</button></div></div>`
     );
   } // RC-03
   const tab = VIEW === 'shared' ? 'chat' : panelView.tab || 'chat'; // 모닥불 장면의 대화창은 항상 대화만 (참여자·방 정보는 별도 모달)

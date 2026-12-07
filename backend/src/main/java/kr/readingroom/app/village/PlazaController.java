@@ -28,7 +28,9 @@ public class PlazaController {
     @PostMapping("/messages")
     @ResponseStatus(HttpStatus.CREATED)
     public PlazaMessageResponse send(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestBody PlazaMessageRequest body) {
-        return plaza.send(uid, body);
+        PlazaMessageResponse message = plaza.send(uid, body);   // 여기서 커밋이 끝난다
+        presence.publish(message);
+        return message;
     }
 
     /** 광장 접속 인원 (SSE, 결정 #91): 연결한 동안 접속으로 세고, 명단이 바뀔 때마다 presence 이벤트를 보낸다 */

@@ -1339,7 +1339,7 @@ const plazaApp = async (setup) => {
     s.seed('bob', '밥');
     if (setup) setup(s);
   });
-  r.a.ev('PLAZA_POLL = 30'); // 새 글 확인 간격을 줄인다
+  r.a.ev('PRESENCE_RETRY = 30'); // 끊긴 연결을 다시 잇는 간격을 줄인다
   return r;
 };
 const enterPlaza = async (a) => {
@@ -1408,14 +1408,21 @@ test('서버 광장 접속 인원:들어서면 연결해 인원을 보이고, �
   fin(a);
 });
 
-test('서버 광장: 마을에 있는 동안 새 글만 받아 보고, 마을을 떠나면 확인을 멈춘다', async () => {
+test('서버 광장: 새 글은 서버가 밀어 주고, 끊겼다 이으면 빠진 글을 채우며, 마을을 떠나면 멈춘다 (결정 #142)', async () => {
   const { srv, a } = await plazaApp((s) => s.seedPlaza('bob', '첫 글', 2000));
+  const count = (re) => [...pzLog(a).querySelectorAll('.msg')].filter((m) => re.test(m.textContent)).length;
   await enterPlaza(a);
-  srv.seedPlaza('bob', '새로 온 글');
+  const gets = calls(srv, 'GET', /^\/plaza\/messages/).length;
+  srv.sayPlaza('bob', '새로 온 글');
   await sleep(120);
-  assert.match(pzLog(a).textContent, /새로 온 글/);
-  assert.equal([...pzLog(a).querySelectorAll('.msg')].filter((m) => /첫 글/.test(m.textContent)).length, 1, '같은 글이 두 번 보이면 안 돼요');
-  assert.ok(calls(srv, 'GET', /\?since=/).length >= 1, '그 뒤로는 since로 새 글만 물어요');
+  assert.equal(count(/새로 온 글/), 1);
+  assert.equal(calls(srv, 'GET', /^\/plaza\/messages/).length, gets, '새 글을 받으려고 다시 묻지 않아요');
+  srv.seedPlaza('bob', '끊긴 사이 글'); // 밀어 주지 못한 글
+  srv.dropPlaza();
+  await sleep(120);
+  assert.equal(count(/끊긴 사이 글/), 1);
+  assert.equal(count(/첫 글/), 1, '같은 글이 두 번 보이면 안 돼요');
+  assert.deepEqual(a.state().plaza.map((m) => m.id), a.state().plaza.map((m) => m.id).sort((x, y) => x - y), '번호 순서');
   a.ev("VIEW = 'room'; syncPlazaChat()");
   await settle();
   const n = srv.calls.length;

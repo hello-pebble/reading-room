@@ -94,6 +94,15 @@ class PlazaPresenceTest extends ApiTestBase {
     }
 
     @Test
+    void newMessagesArePushedToEveryoneConnected() throws Exception {
+        long a = newUser("alice"), b = newUser("bob");
+        MvcResult rb = connect(b);
+        mvc.perform(POST(a, "/plaza/messages", java.util.Map.of("content", "안녕"))).andExpect(status().isCreated());
+        assertThat(rb.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .contains("event:message").contains("\"content\":\"안녕\"").contains(publicId(a));
+    }
+
+    @Test
     void internalIdsAreNotSentAndLoginIsRequired() throws Exception {
         long a = newUser("alice");
         assertThat(last(connect(a))).doesNotContain("\"id\"").doesNotContain("userId");   // 공개 번호로만 가리킨다 (결정 #69)

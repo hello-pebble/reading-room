@@ -22,7 +22,7 @@ npm run verify     # 문법 검사 + 시나리오 테스트. 통과해야 커밋
 ## 지킬 것
 
 - **확정된 결정은 되돌리지 않는다.** `docs/DECISIONS.md`의 확정 표를 먼저 읽는다. 새로 확정하면 번호와 날짜를 붙여 추가한다.
-- 기능을 바꾸면 문서를 같이 고친다: `docs/SPEC.md`, `docs/FEATURE_DEFINITION.md`, `docs/FEATURE_GUIDE.md`, 데이터·API가 바뀌면 `docs/DATA_API.md`, 진행 상태는 `README.md`.
+- 기능을 바꾸면 문서를 같이 고친다: `docs/SPEC.md`, `docs/FEATURE_DEFINITION.md`, `docs/FEATURE_GUIDE.md`, 데이터·API가 바뀌면 `docs/DATA_API.md`, 진행 상태는 `docs/DEVELOPMENT.md`(`README.md`는 처음 온 사람을 위한 소개다).
 - 가구는 6개 + 문, 방 크기는 사용 중 바뀌지 않는다, 알림은 노란 별만 쓴다 (빨간 점·숫자 금지).
 - 상태는 `localStorage` 키 `myroom-proto-v1`의 객체 `S`. 저장 구조를 바꾸면 로드 직후에 이관 코드를 넣는다 (예: `if(!S.later)S.later=[]`).
 - 날짜·시간은 한국 시간(`Asia/Seoul`) 기준이다 (달력, 오늘 읽은 시간, 완독일).
@@ -40,7 +40,7 @@ npm run verify     # 문법 검사 + 시나리오 테스트. 통과해야 커밋
 ## 지금 상태와 다음 작업
 
 - **배포:** 서버 jar가 화면까지 낸다(결정 #86). 운영은 오라클 VM 컨테이너 + Caddy + Supabase 서울, 주소 `https://readingroom.duckdns.org`(결정 #90, `docs/DEPLOY.md`). 자동 배포는 없고 `main` 머지 뒤 VM에서 `rr-deploy`로 다시 빌드해 교체한다. 버전 이름은 git 태그(GitHub 릴리스)에서 온다. 화면 설정은 `frontend/config.js`(프로토타입, 서버 없음)와 jar의 `static/config.js`(같은 주소 서버 연결)로 갈린다.
-- **끝난 것:** 내 방, 책 검색(카카오 우선·국립중앙도서관 쪽수), 마을(광장 대화 300자·접속 인원 SSE), 공유방(개설·공개 범위·초대 코드 입장·대화·알림·가져오기·머문 시간·참여자 명단), 이웃집 책 추천, 친구 목록·친구 이웃집(결정 #107, 집 8채에 친구, 방문·추천은 누구나(결정 #114)), 게스트 시작·기기 이전 코드, 구글 로그인(서버만). 화면은 서버 연결 모드에서 이 기능을 쓴다(`api.js`·`account.js`·`books.js`·`sessions.js`·`calendar.js`·`plaza.js`·`rooms.js`·`rooms-chat.js`·`neighbor-server.js`·`friends.js`). 서버 푸시는 서비스 워커 `sw.js`와 `push.js`로 받는다(알림을 허용한 기기가 로그인할 때 구독을 올린다, 결정 #126). 거울 꾸미기는 서버 API만 있고 화면은 아직 `localStorage`다. 기능별 진행은 `README.md`, 규칙과 이력은 `docs/DECISIONS.md`, 끝난 설계서는 `docs/archive/`에 있다.
+- **끝난 것:** 내 방, 책 검색(카카오 우선·국립중앙도서관 쪽수), 마을(광장 대화 300자·접속 인원과 새 글 SSE), 공유방(개설·공개 범위·초대 코드 입장·대화·알림·가져오기·머문 시간·참여자 명단), 이웃집 책 추천, 친구 목록·친구 이웃집(결정 #107, 집 8채에 친구, 방문·추천은 누구나(결정 #114)), 게스트 시작·기기 이전 코드, 구글 로그인(서버만). 화면은 서버 연결 모드에서 이 기능을 쓴다(`api.js`·`account.js`·`books.js`·`sessions.js`·`calendar.js`·`plaza.js`·`rooms.js`·`rooms-chat.js`·`neighbor-server.js`·`friends.js`). 서버 푸시는 서비스 워커 `sw.js`와 `push.js`로 받는다(알림을 허용한 기기가 로그인할 때 구독을 올린다, 결정 #126). 거울 꾸미기는 서버 API만 있고 화면은 아직 `localStorage`다. 기능별 진행은 `docs/DEVELOPMENT.md`, 규칙과 이력은 `docs/DECISIONS.md`, 끝난 설계서는 `docs/archive/`에 있다.
 - **다음 작업(순서):** ① 서버 푸시 실기기 확인: 운영 VM에 `VAPID_*` 키를 넣고(`docs/DEPLOY.md`), 알림을 허용한 실제 기기에서 개방·가져오기 마감 푸시가 오고 눌렀을 때 창이 열리는지 본다(jsdom은 서비스 워커·푸시 서비스를 못 본다, 결정 #126). 마을 정원은 두지 않는다(결정 #110). 정하지 않은 것: 가입 제한(초대 코드), 광장 신고·차단·금칙어(결정 #41 ④, 공개 가입 전).
 - 한 번에 한 기능씩 만들고, 기능마다 통합 테스트를 추가한다.
 

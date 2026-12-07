@@ -232,7 +232,7 @@ function vTarget(f) {
 // 서버 마을에 처음 왔을 때 한 번 보이는 안내 (결정 #144). 신고 버튼 대신 초대한 사람에게 알린다
 const plazaRulesPanel = () =>
   '<div class="panel-head"><h2>광장에서 지켜 주세요</h2></div>' +
-  '<ul><li>서로 존중하며 이야기해요.</li><li>개인정보(전화번호, 주소 등)는 적지 마세요.</li><li>불편한 글이나 오류를 보면 <b>초대해 준 사람에게 알려 주세요.</b></li></ul>' +
+  '<ul><li>서로 존중하며 이야기해요.</li><li>광장과 모닥불에서 다른 사람을 향한 욕설·비하·조롱, 특정 집단을 향한 혐오 표현은 금지해요.</li><li>개인정보(전화번호, 주소 등)는 적지 마세요.</li><li>불편한 글이나 오류를 보면 <b>초대해 준 사람에게 알려 주세요.</b> 그분이 운영자에게 전해요.</li></ul>' +
   '<button class="primary" data-act="rulesOk" style="width:100%">확인</button>';
 function openV(f) {
   if (f.startsWith('person:')) {

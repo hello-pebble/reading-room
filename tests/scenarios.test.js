@@ -1459,7 +1459,7 @@ test('서버 광장 첫 안내: 처음 마을에 오면 뜨고, [확인]하면 �
   await enterPlaza(a);
   await sleep(150);
   assert.equal(a.ev('panelOpen'), 'rules');
-  assert.match(text(a, 'panel'), /광장에서 지켜 주세요.*서로 존중하며.*개인정보\(전화번호, 주소 등\)는 적지 마세요.*초대해 준 사람에게 알려 주세요/s);
+  assert.match(text(a, 'panel'), /광장에서 지켜 주세요.*서로 존중하며.*욕설·비하·조롱.*혐오 표현은 금지.*개인정보\(전화번호, 주소 등\)는 적지 마세요.*초대해 준 사람에게 알려 주세요.*운영자에게 전해요/s);
   a.click('#panel [data-act=rulesOk]');
   assert.equal(a.ev('panelOpen'), null);
   a.ev("VIEW = 'room'; syncPlazaChat(); VIEW = 'village'; syncPlazaChat()");

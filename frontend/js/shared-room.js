@@ -159,7 +159,7 @@ function renderCampModal() {
     p = document.getElementById('campModalPanel'),
     v = panelView.sheet,
     n = S.news.find((x) => x.id === CAMP_ID);
-  const on = VIEW === 'shared' && !!n && (v === 'members' || v === 'info' || v === 'exit');
+  const on = VIEW === 'shared' && !!n && (v === 'members' || v === 'info' || v === 'exit' || v === 'home');
   m.classList.toggle('open', on);
   document
     .querySelectorAll('#campSide [data-camp]')
@@ -168,10 +168,15 @@ function renderCampModal() {
     p.innerHTML = '';
     return;
   }
-  if (v === 'exit') {
+  // 나가기 확인: 마을로(✕·← 마을로·Esc) 또는 내 방으로(머리말 [내 방], 결정 #141)
+  if (v === 'exit' || v === 'home') {
+    const [title, where, act, label] =
+      v === 'home'
+        ? ['내 방으로 갈까요?', '모닥불에서 나와 내 방으로 가요.', 'campHome', '내 방으로']
+        : ['모닥불에서 나갈까요?', '마을로 돌아가요.', 'campLeave', '마을로 나가기'];
     p.setAttribute('aria-label', '모닥불 나가기 확인');
-    p.innerHTML = `<div class="panel-head"><h2>모닥불에서 나갈까요?</h2></div><div class="cm-body"><p style="margin:0">마을로 돌아가요. 방은 계속 열려 있고 다시 들어올 수 있어요. 대화도 그대로 남아요.</p></div><div class="foot"><div class="row"><button class="grow" data-act="campStay">계속 있기</button><button class="primary grow" data-act="campLeave">마을로 나가기</button></div></div>`;
-    p.querySelector('[data-act=campLeave]').focus();
+    p.innerHTML = `<div class="panel-head"><h2>${title}</h2></div><div class="cm-body"><p style="margin:0">${where} 방은 계속 열려 있고 다시 들어올 수 있어요. 대화도 그대로 남아요.</p></div><div class="foot"><div class="row"><button class="grow" data-act="campStay">계속 있기</button><button class="primary grow" data-act="${act}">${label}</button></div></div>`;
+    p.querySelector(`[data-act=${act}]`).focus();
     return;
   }
   p.setAttribute('aria-label', '참여자 · 방 정보');

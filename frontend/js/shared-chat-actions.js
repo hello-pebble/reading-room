@@ -43,6 +43,11 @@ function rcAct(act, b) {
     closePanel();
     return true;
   }
+  if (act === 'campHome') {
+    closePanel(); // 모닥불을 나와 마을로 (머문 시간 기록 포함)
+    leaveVillage(); // 이어서 내 방으로
+    return true;
+  }
   if (act === 'enterRoom') {
     if (!n) return true;
     if (VIEW !== 'village') {

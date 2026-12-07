@@ -164,7 +164,13 @@ function openF(f) {
 
 // 가구를 정확히 누르기 어려운 폰에서도 방 안의 모든 곳으로 가는 길: 머리말의 [내 방] (결정 #140)
 function openToday() {
-  if (VIEW !== 'room') return toast('내 방에서 열 수 있어요');
+  // 내 방 밖에서는 내 방으로 돌아온다. 모닥불에서는 먼저 묻는다 (결정 #141)
+  if (VIEW === 'shared') {
+    panelView.sheet = 'home';
+    return renderPanel();
+  }
+  if (VIEW === 'neighbor') leaveNeighbor();
+  if (VIEW === 'village') return leaveVillage();
   panelOpen = 'today';
   panelView = {};
   renderPanel();

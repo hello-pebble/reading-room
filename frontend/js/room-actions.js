@@ -159,6 +159,7 @@ function roomAction(act, b) {
       panelView = { t: lb.title, a: lb.author || '', cover: lb.cover || '', isbn: lb.isbn || '', tp: '', laterId: lb.id };
       renderPanel();
       toast('전체 쪽수를 먼저 입력해 주세요');
+      fillBookDetails(lb.isbn); // 검색에서 고를 때처럼 ISBN으로 쪽수를 찾아 채운다 (결정 #139)
       return true;
     }
     if (API.enabled) {

@@ -225,6 +225,12 @@
   font-size: 14px;
   white-space: nowrap;
 }
+/* 책 상세의 탭은 책과 같은 줄 오른쪽에 세로로 (결정 #136) */
+.tabs.side {
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+}
 .tabs button.on {
   background: var(--ink);
   color: #fff;

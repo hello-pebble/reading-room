@@ -151,17 +151,16 @@ function shelfPanel() {
     }
     const tab = v.tab || (later ? 'rooms' : 'notes');
     const roomTab = b.rooms && b.rooms.length ? [['rooms', '공유방 ' + b.rooms.length]] : []; // 가져온 공유방 기록이 없으면 탭을 숨긴다 (결정 #122)
-    const tabs = later
-      ? roomTab
-      : [
-          ['notes', '기록 ' + b.notes.length],
-          ['review', '한줄평'],
-        ].concat(roomTab);
+    // 한줄평은 기록 위에 함께 보인다. 고를 것이 없으면(공유방 없음) 탭도 없다 (결정 #136)
+    const tabs = later || !roomTab.length ? roomTab : [['notes', '기록 ' + b.notes.length], ...roomTab];
     let body = '';
-    if (tab === 'notes')
-      body = b.notes.length ? b.notes.map((n) => noteHTML(n)).join('') : '<p class="muted">남긴 메모가 없어요.</p>';
-    if (tab === 'review')
-      body = `<div class="card">${b.rating ? `<div style="color:#e0a43a">${'★'.repeat(b.rating)}<span style="color:#d6c9ad">${'★'.repeat(5 - b.rating)}</span></div>` : ''}<div>${b.review ? esc(b.review) : '<span class="muted">한줄평이 없어요.</span>'}</div></div>`;
+    if (tab === 'notes') {
+      const review =
+        b.rating || b.review
+          ? `<div class="card"><div class="muted">한줄평</div>${b.rating ? `<div style="color:#e0a43a">${'★'.repeat(b.rating)}<span style="color:#d6c9ad">${'★'.repeat(5 - b.rating)}</span></div>` : ''}${b.review ? `<div>${esc(b.review)}</div>` : ''}</div>`
+          : '';
+      body = review + b.notes.map((n) => noteHTML(n)).join('') || '<p class="muted">남긴 기록이 없어요.</p>';
+    }
     if (tab === 'rooms' && roomTab.length) {
       body =
         b.rooms
@@ -178,8 +177,8 @@ function shelfPanel() {
     return (
       head('책장') +
       `<button class="ghost" data-act="back" style="padding:4px 0">← 목록</button>
-   <div class="row" style="margin-top:6px">${bthumb(b)}<div class="grow"><b>『${esc(b.title)}』</b><div class="muted">${[esc(b.author), later ? '나중에 읽을 책' : v.drop ? '하차' : shortDate(b.finishedAt) + ' 완독'].filter(Boolean).join(' · ')}</div>${!later && minOfBook(b.id) > 0 ? `<div class="muted">⏱ 읽은 시간 ${fmtMin(minOfBook(b.id))} · 기록 ${countOfBook(b.id)}번</div>` : ''}</div>${later ? `<button class="primary" data-act="laterToSofa" data-id="${b.id}" style="flex:none">읽기</button>` : ''}</div>
-   ${tabs.length ? `<div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}${body}`
+   <div class="row" style="margin-top:6px">${bthumb(b)}<div class="grow"><b>『${esc(b.title)}』</b><div class="muted">${[esc(b.author), later ? '나중에 읽을 책' : v.drop ? '하차' : shortDate(b.finishedAt) + ' 완독'].filter(Boolean).join(' · ')}</div>${!later && minOfBook(b.id) > 0 ? `<div class="muted">⏱ 읽은 시간 ${fmtMin(minOfBook(b.id))} · 기록 ${countOfBook(b.id)}번</div>` : ''}</div>${later ? `<button class="primary" data-act="laterToSofa" data-id="${b.id}" style="flex:none">읽기</button>` : ''}${tabs.length ? `<div class="tabs side">${tabs.map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}</div>
+   <div style="margin-top:10px">${body}</div>`
     );
   }
   const showDrop = v.list === 'drop',
@@ -188,7 +187,7 @@ function shelfPanel() {
   return (
     head('책장') +
     incomingGiftHtml() +
-    `<div class="tabs"><button data-act="list" data-t="done" class="${!showDrop && !showLater ? 'on' : ''}">다 읽은 책 ${S.finished.length}</button><button data-act="list" data-t="drop" class="${showDrop ? 'on' : ''}">하차한 책 ${S.dropped.length}</button><button data-act="list" data-t="later" class="${showLater ? 'on' : ''}">나중에 읽을 책 ${S.later.length}</button></div>
+    `<div class="tabs"><button data-act="list" data-t="done" class="${!showDrop && !showLater ? 'on' : ''}">다 읽음 ${S.finished.length}</button><button data-act="list" data-t="drop" class="${showDrop ? 'on' : ''}">하차 ${S.dropped.length}</button><button data-act="list" data-t="later" class="${showLater ? 'on' : ''}">나중에 ${S.later.length}</button></div>
   ${showLater ? '<p class="muted">공유방에서 가져왔는데 아직 내 책장에 없는 책이에요. 이 책을 소파에 올리면 이 목록에서 빠지고, 공유방 기록은 그대로 따라와요.</p>' : ''}
   ${list.length ? list.map((b) => `<button class="book" data-act="openBook" data-id="${b.id}" data-drop="${showDrop ? 1 : 0}"><div class="spine" style="background:${bookColor(b.title)}"></div><div class="grow"><div>『${esc(b.title)}』</div><div class="muted">${esc(b.author)}${b.rating ? ' · ' + '★'.repeat(b.rating) : ''}</div></div>${b.rooms && b.rooms.length ? '<span class="badge">공유방</span>' : ''}</button>`).join('') : '<p class="muted">아직 없어요.</p>'}`
   );

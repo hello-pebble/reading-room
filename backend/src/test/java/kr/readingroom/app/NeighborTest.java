@@ -133,6 +133,16 @@ class NeighborTest extends ApiTestBase {
     }
 
     @Test
+    void recommendCarriesTheChosenMessage() throws Exception {
+        long a = newUser("alice"), b = newUser("bobby");
+        long bk = book(a, "데미안", "DONE");
+        mvc.perform(POST(a, house("bobby"), Map.of("bookId", bk, "message", "가".repeat(2001)))).andExpect(status().isBadRequest());
+        mvc.perform(POST(a, house("bobby"), Map.of("bookId", bk, "message", "  새는 알에서 나온다  "))).andExpect(status().isCreated());
+        mvc.perform(GET(b, "/me/recommendation")).andExpect(jsonPath("$.book.message").value("새는 알에서 나온다"));
+        mvc.perform(GET(a, "/neighbors/" + pid("bobby"))).andExpect(jsonPath("$.book.message").value("새는 알에서 나온다"));
+    }
+
+    @Test
     void recommendCopiesOnlyBookInfoAndShowsTheSenderNickname() throws Exception {
         long a = newUser("alice"), b = newUser("bobby");
         long bk = book(a, "데미안", "DONE");

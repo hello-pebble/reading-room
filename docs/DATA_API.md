@@ -90,7 +90,7 @@
 
 | 테이블 | 컬럼 | 수명 |
 |---|---|---|
-| `neighbor_recommendation` | id, to_user(집 주인), from_user, isbn, title, author, cover_url, created_at, confirmed_at | 확인해도 행은 남긴다(`confirmed_at` 기록). 받는 사람·보낸 사람이 탈퇴하면 함께 삭제. **집마다 `confirmed_at`이 없는 행은 한 개**(부분 유니크 인덱스 `to_user WHERE confirmed_at IS NULL`). DB도 자기 집 추천 금지(`from_user <> to_user`)·제목 비움 금지·`confirmed_at >= created_at`를 지킨다. 책 정보는 추천할 때 복사한 값이라 원본 책을 바꾸거나 지워도 영향이 없다(메모·평점·진행률은 복사하지 않는다) |
+| `neighbor_recommendation` | id, to_user(집 주인), from_user, isbn, title, author, cover_url, message, created_at, confirmed_at | 확인해도 행은 남긴다(`confirmed_at` 기록). 받는 사람·보낸 사람이 탈퇴하면 함께 삭제. **집마다 `confirmed_at`이 없는 행은 한 개**(부분 유니크 인덱스 `to_user WHERE confirmed_at IS NULL`). DB도 자기 집 추천 금지(`from_user <> to_user`)·제목 비움 금지·`confirmed_at >= created_at`를 지킨다. 책 정보는 추천할 때 복사한 값이라 원본 책을 바꾸거나 지워도 영향이 없다(평점·진행률은 복사하지 않고, 메모·한줄평은 보낸 사람이 고른 문구 `message` 하나만 담는다, V24, 결정 #135) |
 
 ### 친구 (결정 #107)
 
@@ -249,7 +249,7 @@
 |---|---|---|
 | GET | `/neighbors/random?limit=` | 친구가 아닌 집에 채울 무작위 이웃(결정 #113). 닉네임을 정한 다른 사람 중 나와 친구를 뺀 `limit`명(많아야 8)을 부를 때마다 새로 섞어 `[{publicId, nickname, avatar}]`. 내부 id는 없다 |
 | GET | `/neighbors/{publicId}` | 이웃집 방문. **누구의 집이든 들어간다**(결정 #113, #107의 친구만 방문을 넓힘. 없는 번호 404·내 집 400). 응답 `{publicId, nickname, occupied, mine, book, friend, books}`. `books`는 집 주인이 다 읽은 책 `[{title, author, coverUrl, isbn, finishedAt}]`을 최근에 다 읽은 것부터 28권까지(결정 #115, 책 번호·별점·한줄평은 없다). `friend`는 집 주인과 친구인지(아니면 화면은 추천 대신 친구 요청). `occupied`는 아래 칸에 확인 전 추천이 있는지, `book`은 그 추천을 **내가** 꽂았을 때(`mine`)만 내려가고 남이 꽂은 책은 알려 주지 않는다. 없는 번호는 404(`HOUSE_NOT_FOUND`), 내 집은 400(`OWN_HOUSE`) |
-| POST | `/neighbors/{publicId}/recommendation` | 내 책 한 권을 그 집에 꽂는다. **누구의 집이든 된다**(결정 #114, #107의 친구만을 대체). body `{bookId}`(정수, 아니면 400 `BAD_BOOK_ID`). 201과 `{id, fromNickname(나), book:{isbn,title,author,coverUrl}, createdAt}`. 내 책이 아니거나 없으면 404(`BOOK_NOT_FOUND`), **읽는 중(`READING`)·완독(`DONE`)이 아니면 400(`BOOK_NOT_ELIGIBLE`)** — 꽂는 순간의 상태로 다시 검사한다. 그 집에 확인 전 추천이 있으면 409(`HOUSE_OCCUPIED`, 덮어쓰지 않는다). 동시에 여러 명이 꽂아도 한 명만 201이다. 내 책과 기록은 바꾸지 않는다 |
+| POST | `/neighbors/{publicId}/recommendation` | 내 책 한 권을 그 집에 꽂는다. **누구의 집이든 된다**(결정 #114, #107의 친구만을 대체). body `{bookId, message?}`(`bookId`는 정수, 아니면 400 `BAD_BOOK_ID`. `message`는 함께 보낼 문구, 앞뒤 공백을 지우고 비면 없음, 2000자를 넘으면 400 `BAD_MESSAGE`, 결정 #135). 201과 `{id, fromNickname(나), book:{isbn,title,author,coverUrl,message}, createdAt}`. 내 책이 아니거나 없으면 404(`BOOK_NOT_FOUND`), **읽는 중(`READING`)·완독(`DONE`)이 아니면 400(`BOOK_NOT_ELIGIBLE`)** — 꽂는 순간의 상태로 다시 검사한다. 그 집에 확인 전 추천이 있으면 409(`HOUSE_OCCUPIED`, 덮어쓰지 않는다). 동시에 여러 명이 꽂아도 한 명만 201이다. 내 책과 기록은 바꾸지 않는다 |
 | GET | `/me/recommendation` | 내 집에 도착한 확인 전 추천(친구를 지워도 남는다, #107) `{id, fromNickname, book, createdAt}`. 없으면 204. **보낸 사람은 닉네임(`fromNickname`, 보여 줄 때의 현재 닉네임)으로 밝힌다.** 공개 번호·내부 id는 내려주지 않는다 |
 | POST | `/me/recommendation/confirm` | 집 주인이 [확인했어요]. 204. 확인할 추천이 없으면 404(`NO_RECOMMENDATION`). 경로가 내 집이라 집 주인 본인만 확인할 수 있다. 확인만으로 내 책장에 책을 더하지 않고, 칸이 비어 다시 추천받을 수 있다. 화면의 [나중에 읽을 책에 담기]는 먼저 `POST /books`(`status: LATER`, 추천의 제목·저자·ISBN·표지)로 담고 성공하면 이 API를 부른다(결정 #121) |
 

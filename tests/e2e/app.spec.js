@@ -154,6 +154,7 @@ test('이웃집: 집과 책장 실제 클릭, 책 꽂기, 재방문·확인·다
   await hit('shelf');
   await expect(page.locator('#panel')).toContainText('나무의 책장');
   await page.locator('#panel [data-act=giftPut]').first().click();
+  await page.locator('#panel [data-act=giftSend]').click(); // 예시 책은 한줄평이 있어 문구 선택을 거친다 (결정 #135)
   await expect(page.locator('#backdrop')).not.toHaveClass(/open/);
   expect(await page.evaluate("S.recommendations['neighbor-0'].book.title")).toBe('아몬드');
   await expect(page.locator('#toast')).not.toHaveClass(/show/, {timeout:5000});
@@ -173,6 +174,7 @@ test('이웃집: 집과 책장 실제 클릭, 책 꽂기, 재방문·확인·다
   await page.locator('[data-act=giftRead]').click();
   await expect(page.locator('#panel [data-act=giftPut]').first()).toBeVisible();
   await page.locator('#panel [data-act=giftPut]').first().click();
+  await page.locator('#panel [data-act=giftSend]').click(); // 예시 책은 한줄평이 있어 문구 선택을 거친다 (결정 #135)
   await page.locator('#neighborExit').click();
   await expect(page.locator('#minimap')).toBeVisible();
   await page.evaluate('leaveVillage()');

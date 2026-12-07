@@ -35,7 +35,11 @@ async function frOpenPerson(pid) {
   }
 }
 // 찾은 사람의 집으로 바로 가기(친구가 아니어도 들어갈 수 있다, 결정 #114·#115)
-const frVisitButton = (pid) => `<button data-act="frVisit" data-pid="${esc(pid)}">집 방문</button>`;
+// 아이콘만 있는 버튼: 이름은 aria-label·title에 (결정 #137)
+const frIconButton = (attrs, name, path) =>
+  `<button ${attrs} aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+const frVisitButton = (pid, cls = 'ibtn') =>
+  frIconButton(`class="${cls}" data-act="frVisit" data-pid="${esc(pid)}"`, '집 방문', 'M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6');
 // 친구 창 밖에서 쓰는 [친구 요청] 자리: 관계에 맞는 버튼이나 문구
 function frAskButton(pid, label) {
   if (!API.enabled || !pid || (S.user && pid === S.user.publicId)) return '';
@@ -168,10 +172,11 @@ function frListHtml() {
       .map((p) =>
         frRow(
           p,
-          `<button class="primary" data-act="frVisit" data-pid="${esc(p.publicId)}">집 방문</button><details class="frmore"><summary aria-label="${esc(p.nickname)} 더보기">더보기</summary><button data-act="frDelAsk" data-pid="${esc(p.publicId)}">친구 삭제</button></details>`,
+          frVisitButton(p.publicId, 'ibtn primary') +
+            frIconButton(`class="ibtn" data-act="frDelAsk" data-pid="${esc(p.publicId)}"`, '친구 삭제', 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3'),
         ),
       )
-      .join('') + '<p class="muted">마을의 집에는 먼저 친구가 된 8명이 살아요. 모든 친구는 여기서 [집 방문]으로 갈 수 있어요.</p>'
+      .join('') + '<p class="muted">마을의 집에는 먼저 친구가 된 8명이 살아요. 모든 친구는 여기서 집 모양 버튼으로 갈 수 있어요.</p>'
   );
 }
 function frAddHtml() {

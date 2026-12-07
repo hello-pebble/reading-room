@@ -399,7 +399,7 @@ function fakeServer() {
         }
       }
       // 이웃집 책 추천 (집은 공개 번호로 가리킨다. 한 집에 확인 전 추천은 하나, 꽂은 책은 꽂은 사람에게만 보인다)
-      const recBook = (b) => ({ isbn: b.isbn, title: b.title, author: b.author, coverUrl: b.coverUrl });
+      const recBook = (b) => ({ isbn: b.isbn, title: b.title, author: b.author, coverUrl: b.coverUrl, message: b.message });
       if (method === 'GET' && (m = path.match(/^\/neighbors\/random\?limit=(\d+)$/))) {
         if (srv.randomDown) return res(500, { error: 'INTERNAL', message: '잠시 뒤 다시 시도해 주세요' });
         // 닉네임을 정한 다른 사람 중 나와 친구를 뺀다(진짜 서버는 섞지만 테스트는 만든 순서)
@@ -421,8 +421,8 @@ function fakeServer() {
           if (!bk) return res(404, { error: 'BOOK_NOT_FOUND', message: '책을 찾을 수 없어요' });
           if (bk.status !== 'READING' && bk.status !== 'DONE') return res(400, { error: 'BOOK_NOT_ELIGIBLE', message: '읽는 중이거나 다 읽은 책만 추천할 수 있어요' });
           if (rec) return res(409, { error: 'HOUSE_OCCUPIED', message: '아직 집 주인이 책을 확인하지 않았어요' });
-          const made = (srv.recs[house.id] = { id: ++seq, fromUid: user.id, book: bk, at: srv.now() });
-          return res(201, { id: made.id, fromNickname: '나', book: recBook(bk), createdAt: iso(made.at) });
+          const made = (srv.recs[house.id] = { id: ++seq, fromUid: user.id, book: { ...bk, message: body.message }, at: srv.now() });
+          return res(201, { id: made.id, fromNickname: '나', book: recBook(made.book), createdAt: iso(made.at) });
         }
       }
       if (method === 'GET' && path === '/me/recommendation') {

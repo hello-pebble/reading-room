@@ -72,13 +72,15 @@ public class NeighborService {
     @Transactional
     public RecommendationResponse recommend(long userId, String publicId, RecommendRequest body) {
         long bookId = bookId(body.bookId());
+        String message = body.message() == null || body.message().isEmpty() ? null : body.message();
+        if (message != null && message.length() > 2000) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_MESSAGE", "문구는 2000자까지예요");
         Record house = find(userId, publicId);
         Record book = neighbors.findOwnedBook(bookId, userId);
         if (book == null) throw new ApiException(HttpStatus.NOT_FOUND, "BOOK_NOT_FOUND", "내 책을 찾을 수 없어요");
         if (!ELIGIBLE.contains(book.get("status", String.class)))
             throw new ApiException(HttpStatus.BAD_REQUEST, "BOOK_NOT_ELIGIBLE", "읽는 중이거나 다 읽은 책만 추천할 수 있어요");
         Long saved = neighbors.insert(house.get("id", Long.class), userId, book.get("isbn", String.class), book.get("title", String.class),
-                book.get("author", String.class), book.get("cover_url", String.class), clock.instant());
+                book.get("author", String.class), book.get("cover_url", String.class), message, clock.instant());
         if (saved == null) throw new ApiException(HttpStatus.CONFLICT, "HOUSE_OCCUPIED", "아직 집 주인이 책을 확인하지 않았어요");
         return view(neighbors.findOpen(house.get("id", Long.class)));
     }
@@ -112,7 +114,7 @@ public class NeighborService {
     }
 
     private static RecommendedBook book(Record r) {
-        return new RecommendedBook(r.get("isbn", String.class), r.get("title", String.class), r.get("author", String.class), r.get("cover_url", String.class));
+        return new RecommendedBook(r.get("isbn", String.class), r.get("title", String.class), r.get("author", String.class), r.get("cover_url", String.class), r.get("message", String.class));
     }
 
     private static RecommendationResponse view(Record r) {

@@ -2261,6 +2261,33 @@ test('서버 이웃집 배정: 친구가 친구가 된 순서로 집에 살고 �
   fin(a);
 });
 
+test('책 추천: 남긴 문구가 있으면 골라서 함께 보내고, 받은 쪽에 보인다', () => {
+  const a = load();
+  a.ev(`S.reading={id:1,title:'데미안',author:'헤세',notes:[{type:'QUOTE',content:'새는 알에서 나온다',at:Date.now()}]};
+    ROOM_L=L;VIEW='village';openV('neighbor:neighbor-0');openNeighbor('shelf')`);
+  a.click('#panel [data-act=giftPut][data-key=reading]');
+  assert.equal(a.state().recommendations['neighbor-0'], undefined, '문구를 고르기 전에는 꽂지 않는다');
+  a.click('#panel [data-act=giftMsg][data-i="0"]');
+  a.click('#panel [data-act=giftSend]');
+  assert.equal(a.state().recommendations['neighbor-0'].book.message, '새는 알에서 나온다');
+  a.ev("openNeighbor('shelf')");
+  assert.match(a.doc.querySelector('#panel .gift-msg').textContent, /새는 알에서 나온다/);
+});
+
+test('책장 상세: 한줄평과 기록은 한 화면이고, 공유방이 없으면 탭이 없다 (결정 #136)', () => {
+  const a = load();
+  a.ev(`S.finished=[{id:1,title:'책',author:'저자',rating:4,review:'좋았다',notes:[{type:'MEMO',content:'밑줄',at:Date.now()}]}];openF('shelf');panelView={book:1};renderPanel()`);
+  assert.match(a.doc.getElementById('panel').textContent, /좋았다[sS]*밑줄/);
+  assert.equal(a.doc.querySelector('#panel [data-act=tab]'), null);
+});
+
+test('받는 사람의 추천 카드: 함께 온 문구는 버튼 줄 아래 전체 폭에 보인다 (결정 #135)', () => {
+  const a = load();
+  a.ev(`S.recommendations.me={from:'neighbor-0',book:{title:'모모',author:'엔데',message:'<b>시간</b>은 삶이다'},at:Date.now()};openF('shelf')`);
+  const msg = a.doc.querySelector('#panel .card > .gift-msg');
+  assert.match(msg.textContent, /<b>시간<\/b>은 삶이다/, '문구는 글자 그대로 보인다');
+});
+
 test('서버 이웃집 방문·추천: 사는 사람이 있는 집은 서버에서 정보를 받아 들어가고, 책을 꽂으면 서버가 받는다', async () => {
   const { srv, a } = await nbApp();
   await toVillage(a);
@@ -3405,7 +3432,7 @@ test('창문·마을 게시판의 방 카드: 버튼이 제목·설명과 같은
 test('책장: "포기한 책"을 "하차한 책"으로 부른다 (결정 #123)', () => {
   const a = load();
   a.ev(`S.dropped=[{id:51,title:'모모',author:'엔데',cover:'',isbn:'',notes:[],rooms:[],finishedAt:'2026.11.20'}]; openF('shelf')`);
-  assert.match(text(a, 'panel'), /하차한 책 1/);
+  assert.match(text(a, 'panel'), /하차 1/);
   assert.doesNotMatch(text(a, 'panel'), /포기한 책/);
   a.ev(`panelView={list:'drop', drop:true, book:51}; renderPanel()`);
   assert.match(a.doc.querySelector('#panel .row .muted').textContent, /엔데 · 하차/);

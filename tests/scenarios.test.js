@@ -3786,11 +3786,12 @@ test('거울 잠금 아이템에 읽은 권수 진행도가 보인다', () => {
   fin(a);
 });
 
-test('오늘의 방: 머리말 버튼으로 열고 가구 버튼으로 간다', () => {
+test('내 방: 머리말 버튼으로 열면 오늘의 독서와 바로가기가 보이고, 바로가기로 간다 (결정 #140)', () => {
   const a = load();
+  assert.equal(a.doc.getElementById('todayBtn').textContent, '내 방');
   a.click('#todayBtn');
   assert.equal(a.ev('panelOpen'), 'today');
-  assert.match(text(a, 'panel'), /오늘의 방/);
+  assert.match(text(a, 'panel'), /내 방[\s\S]*오늘의 독서[\s\S]*바로가기/);
   a.click('#panel [data-act=home][data-f=sofa]');
   assert.equal(a.ev('panelOpen'), 'sofa');
   fin(a);

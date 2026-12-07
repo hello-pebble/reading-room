@@ -3905,3 +3905,38 @@ test('전체 쪽수를 모르는 나중에 읽을 책의 [읽기]는 쪽수부�
   assert.equal(a.state().later.length, 0);
   fin(a);
 });
+
+test('[내 방]은 마을·이웃집에서는 바로, 모닥불에서는 확인한 뒤 내 방으로 간다 (결정 #141)', async () => {
+  const a = load();
+  const wait = () => new Promise((r) => setTimeout(r, 350)); // 장면 전환 페이드(260ms)
+  const village = async () => {
+    a.ev('enterVillage()');
+    await wait();
+  };
+  await village();
+  a.click('#todayBtn');
+  await wait();
+  assert.equal(a.ev('VIEW'), 'room');
+  assert.equal(a.ev('panelOpen'), null, '메뉴를 열지 않고 바로 간다');
+
+  await village();
+  a.ev("openV('neighbor:neighbor-0')");
+  assert.equal(a.ev('VIEW'), 'neighbor');
+  a.click('#todayBtn');
+  await wait();
+  assert.equal(a.ev('VIEW'), 'room');
+
+  await village();
+  a.ev("const n = S.news.find((x) => x.kind === 'OPEN'); n.agreed = true; panelOpen = 'room:' + n.id; enterCamp(n)");
+  a.click('#todayBtn');
+  assert.equal(a.ev('VIEW'), 'shared', '묻기 전에는 나가지 않는다');
+  assert.match(a.doc.getElementById('campModalPanel').textContent, /내 방으로 갈까요/);
+  a.click('#campModalPanel [data-act=campStay]');
+  assert.equal(a.ev('VIEW'), 'shared');
+  a.click('#todayBtn');
+  a.click('#campModalPanel [data-act=campHome]');
+  await wait();
+  assert.equal(a.ev('VIEW'), 'room');
+  assert.equal(a.ev('panelOpen'), null);
+  fin(a);
+});

@@ -100,6 +100,11 @@ public class RoomMessageService {
         }).toList();
     }
 
+    /** 대화를 볼 수 없으면 목록 조회와 같은 오류를 던진다 */
+    public void requireMember(long userId, long roomId) {
+        member(userId, roomId, clock.instant());
+    }
+
     private Record member(long userId, long roomId, Instant now) {
         Record room = visible(roomId, userId, now);
         Record me = rooms.participant(roomId, userId);

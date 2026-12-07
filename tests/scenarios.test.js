@@ -1805,6 +1805,38 @@ test('서버 공유방 대화: 방을 열면 서버의 글을 불러와 보여 �
   fin(a);
 });
 
+test('서버 공유방 알림: 새 글은 알림을 받고 가져오며, 늦게 저장된 글도 빠지지 않고, 끊기면 채우고, 나가면 끊는다 (결정 #143)', async () => {
+  let room;
+  const { srv, a } = await chatApp((s) => (room = chatRoom(s)));
+  await openChat(a, newsOf(a)[0]);
+  const gets = () => calls(srv, 'GET', /\/messages/).length;
+  const texts = () => JSON.parse(a.ev('JSON.stringify(S.news[0].messages.map((m) => m.text))'));
+  assert.equal(srv.roomConns.length, 1);
+  const idle = gets();
+  await sleep(150);
+  assert.equal(gets(), idle, '연결된 동안에는 반복해서 묻지 않아요');
+  const late = srv.seedRoomMsg(room, 'bob', '먼저 번호를 받은 글');
+  room.msgs.pop(); // 아직 저장 중
+  srv.sayRoom(room, 'bob', '나중 번호 글');
+  await settle();
+  await settle();
+  assert.ok(texts().includes('나중 번호 글'));
+  room.msgs.splice(room.msgs.length - 1, 0, late);
+  srv.roomEvent(room, 'message');
+  await settle();
+  await settle();
+  assert.deepEqual(texts().slice(-2), ['먼저 번호를 받은 글', '나중 번호 글'], '번호 순서로 채워요');
+  srv.seedRoomMsg(room, 'bob', '끊긴 사이 글');
+  srv.dropRooms();
+  await sleep(150);
+  assert.ok(texts().includes('끊긴 사이 글'));
+  assert.equal(srv.roomConns.length, 1, '다시 이어요');
+  a.ev("panelOpen = null; VIEW = 'village'");
+  await sleep(100);
+  assert.equal(srv.roomConns.length, 0, '대화창이 없으면 끊어요');
+  fin(a);
+});
+
 test('서버 공유방 스포 안내의 [나중에 읽을 책에 담기]: 서버에 LATER로 저장되어 다시 불러와도 남는다', async () => {
   const { srv, a } = await chatApp((s) => chatRoom(s));
   const n = newsOf(a)[0];
@@ -1957,10 +1989,10 @@ test('광장 이름·모닥불 명단에서 친구 요청: 광장 글의 이름�
   fin(a);
 });
 
-test('서버 공유방 대화: 열려 있는 동안 새 글만 받아 보고, 창을 닫으면 확인을 멈춘다', async () => {
+test('서버 공유방 대화: 열려 있는 동안 새 글만 받아 보고, 창을 닫으면 묻지 않는다', async () => {
   const { srv, a } = await chatApp((s) => chatRoom(s));
   await openChat(a, newsOf(a)[0]);
-  srv.seedRoomMsg(srv.rooms[0], 'bob', '새로 온 글');
+  srv.sayRoom(srv.rooms[0], 'bob', '새로 온 글');
   await sleep(120);
   const texts = JSON.parse(a.ev(`JSON.stringify(S.news[0].messages.map((m) => m.text))`));
   assert.deepEqual(texts.filter((t) => t === '새로 온 글'), ['새로 온 글'], '한 번만 들어와요');
@@ -2141,12 +2173,14 @@ test('서버 모닥불 참여 인원: 대화창을 보는 동안 누가 들어�
   const ta = a.ev(`document.getElementById('rc').value = '쓰는 중'; 'ok'`);
   srv.seed('dave', '다솜');
   srv.rooms[0].parts.push({ uid: srv.users.dave.id, agreed: Date.now(), left: false });
+  srv.roomEvent(srv.rooms[0], 'people');
   await sleep(200);
   assert.equal(a.ev('S.news[0].people'), 3, '다른 사람이 들어오면 인원이 늘어요');
   assert.equal(a.ev("S.news[0].members.join()"), '밥,다솜', '참여자 목록에 서버의 실제 참여자가 채워져요');
   assert.match(text(a, 'panel'), /참여 3\/8명/);
   assert.equal(a.ev(`document.getElementById('rc').value`), '쓰는 중', '쓰던 글과 입력칸은 다시 그리지 않아요');
   srv.rooms[0].parts.at(-1).left = true;
+  srv.roomEvent(srv.rooms[0], 'people');
   await sleep(200);
   assert.equal(a.ev('S.news[0].people'), 2, '나가면 줄어요');
   assert.equal(a.ev("S.news[0].members.join()"), '밥');
@@ -2154,10 +2188,11 @@ test('서버 모닥불 참여 인원: 대화창을 보는 동안 누가 들어�
   fin(a);
 });
 
-test('서버 모닥불 참여 인원: 들어갈 때 명단은 한 번만 받는다(장면 입장과 대화창 열기가 겹쳐도)', async () => {
+test('서버 모닥불 참여 인원: 들어갈 때 명단은 입장과 알림 연결, 두 번까지만 받는다', async () => {
   const { srv, a } = await roomApp((s) => chatRoom(s)); // 확인 간격은 기본(3초)
   await openChat(a, newsOf(a)[0]);
-  assert.equal(calls(srv, 'GET', /\/participants$/).length, 1);
+  const n = calls(srv, 'GET', /\/participants$/).length;
+  assert.ok(n >= 1 && n <= 2, '연결 직전에 들어온 사람을 놓치지 않게 연결 뒤 한 번 더 받는다: ' + n);
   assert.equal(a.ev("S.news[0].members.join()"), '밥');
   fin(a);
 });
@@ -3469,7 +3504,7 @@ test('누구나 모닥불: 게시판에서 동의하고 들어가면 대화창�
 });
 
 // ---- 모닥불 참여자 실시간 반영: 내가 들어간 뒤 합류한 사람의 캐릭터·인원이 새로고침 없이 바로 보인다 ----
-test('모닥불에 있는 동안 새 참여자가 들어오면 다음 확인(3초)에 인원·명단이 바뀌고, 처음 보는 사람이 말하면 그 자리에서 명단을 다시 받는다', async () => {
+test('모닥불에 있는 동안 새 참여자가 들어오면 서버 알림에 인원·명단이 바뀌고, 처음 보는 사람이 말하면 그 자리에서 명단을 다시 받는다', async () => {
   let room;
   const { srv, a } = await roomApp((s) => {
     room = s.seedRoom('alice', { kind: 'OWN', title: '실시간 방', vis: 'PUBLIC' });
@@ -3485,17 +3520,16 @@ test('모닥불에 있는 동안 새 참여자가 들어오면 다음 확인(3�
   assert.equal(people(), 1);
   // 말없이 들어온 사람: 다음 확인 한 번에 반영 (전에는 확인 3번에 1번)
   room.parts.push({ uid: srv.users.bob.id, agreed: Date.now(), left: false });
-  a.ev('RC.tick = 0');
-  await a.ev('roomFetch()');
+  srv.roomEvent(room, 'people');
   await settle();
-  assert.equal(people(), 2, '한 번의 확인으로 인원이 바뀌어요');
+  await settle();
+  assert.equal(people(), 2, '서버 알림 한 번으로 인원이 바뀌어요');
   assert.equal(a.doc.getElementById('rcPeople').textContent, '2');
   // 들어오자마자 말한 사람: 글과 함께 명단도 바로
   srv.seed('carol', '다람');
   room.parts.push({ uid: srv.users.carol.id, agreed: Date.now(), left: false });
-  srv.seedRoomMsg(room, 'carol', '안녕하세요');
-  a.ev('PEOPLE_EVERY = 1000'); // 주기 확인이 아니라 "처음 보는 사람의 글"로 다시 받는지 본다
-  await a.ev('roomFetch()');
+  srv.sayRoom(room, 'carol', '안녕하세요'); // 명단 알림 없이 글 알림만: "처음 보는 사람의 글"로 다시 받는지 본다
+  await settle();
   await settle();
   assert.match(a.doc.getElementById('rcLog').textContent, /안녕하세요/);
   assert.equal(people(), 3, '처음 보는 사람이 말하면 명단을 바로 다시 받아요');

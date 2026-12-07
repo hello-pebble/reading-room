@@ -144,6 +144,11 @@ function fakeServer() {
     },
     // 다른 사람이 지금 말한 것처럼
     sayPlaza(label, content) { srv.plazaPush(srv.seedPlaza(label, content)); },
+    // 공유방 알림 연결 (GET /rooms/{id}/events, 결정 #143): 바뀌었다는 것만 보낸다
+    roomConns: [],
+    roomEvent(room, name) { for (const c of srv.roomConns) if (c.roomId === room.id) c.send('event:' + name + '\ndata:' + room.id + '\n\n'); },
+    sayRoom(room, label, content) { const m = srv.seedRoomMsg(room, label, content); srv.roomEvent(room, 'message'); return m; },
+    dropRooms() { for (const c of [...srv.roomConns]) c.close(); },
     // 서버가 SSE 연결을 모두 끝낸다 (재시작·30분 만료)
     dropPlaza() { for (const c of [...srv.presence]) if (c.close) c.close(); },
     // 그 계정이 쓴 광장 글을 미리 만들어 둔다. agoMs: 몇 ms 전에 썼는지
@@ -327,6 +332,18 @@ function fakeServer() {
           const u = Object.values(users).find((q) => q.id === p.uid);
           return { publicId: u.publicId, nickname: u.nickname, avatar: {}, ...(p.bookTitle ? { bookTitle: p.bookTitle } : {}), owner: i === 0, mine: p.uid === user.id };
         }));
+      }
+      if (method === 'GET' && (m = path.match(/^\/rooms\/(\d+)\/events$/))) {
+        const r = srv.rooms.find((x) => x.id === +m[1]), me = r && r.parts.find((p) => p.uid === user.id);
+        if (!me || me.left || !me.agreed) return res(403, { error: 'NOT_PARTICIPANT', message: '참여 중인 모닥불이 아니에요' });
+        const q = [], wait = [], enc = new TextEncoder();
+        const c = { roomId: r.id, send(t) { const v = enc.encode(t); wait.length ? wait.shift().ok({ value: v, done: false }) : q.push(v); } };
+        const remove = () => { srv.roomConns = srv.roomConns.filter((x) => x !== c); };
+        c.close = () => { remove(); while (wait.length) wait.shift().ok({ done: true }); };
+        if (init.signal) init.signal.addEventListener('abort', () => { remove(); while (wait.length) wait.shift().no(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
+        srv.roomConns.push(c);
+        c.send('event:ready\ndata:' + r.id + '\n\n');
+        return { ok: true, status: 200, body: { getReader: () => ({ read: () => (q.length ? Promise.resolve({ value: q.shift(), done: false }) : new Promise((ok, no) => wait.push({ ok, no }))) }) } };
       }
       // 공유방 대화·읽음 (참여 중 + 보관 동의 뒤에만. 글은 번호 순, after는 마지막으로 본 글 번호)
       if ((m = path.match(/^\/rooms\/(\d+)\/(messages|read)(?:\?after=(\d+))?$/))) {

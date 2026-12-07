@@ -51,6 +51,36 @@ class RoomChatTest extends ApiTestBase {
         return body(say(uid, r, content).andExpect(status().isCreated()).andReturn()).get("id").asLong();
     }
 
+    org.springframework.test.web.servlet.MvcResult listen(long uid, Room r) throws Exception {
+        return mvc.perform(GET(uid, "/rooms/" + r.id() + "/events")).andExpect(request().asyncStarted()).andReturn();
+    }
+
+    /** 알림 연결(결정 #143): 참여자만 연결하고, 바뀌었다는 것만 그 방에 알린다 */
+    @Test
+    void eventsSignalChangesToThatRoomOnlyAndCarryNoContent() throws Exception {
+        long a = newUser("alice"), b = newUser("bob"), c = newUser("carol");
+        Room r = roomWith(m("kind", "OWN"), a, b), other = roomWith(m("kind", "OWN"), c);
+        mvc.perform(GET(c, "/rooms/" + r.id() + "/events")).andExpect(status().isForbidden());
+        var rb = listen(b, r);
+        var rc = listen(c, other);
+        assertThat(rb.getResponse().getContentAsString()).contains("event:ready").doesNotContain("event:message");
+
+        sayOk(a, r, "secret-text");
+        assertThat(rb.getResponse().getContentAsString()).contains("event:message").doesNotContain("secret-text");
+        assertThat(rc.getResponse().getContentAsString()).doesNotContain("event:message");
+
+        mvc.perform(POST(c, "/rooms/join", m("code", r.code()))).andExpect(status().isCreated());
+        assertThat(rb.getResponse().getContentAsString()).contains("event:people");
+        int joined = rb.getResponse().getContentAsString().split("event:people", -1).length;
+        mvc.perform(delete("/rooms/" + r.id() + "/participants/me").header("X-User-Id", c)).andExpect(status().isNoContent());
+        assertThat(rb.getResponse().getContentAsString().split("event:people", -1).length).isEqualTo(joined + 1);
+
+        mvc.perform(POST(a, "/rooms/" + r.id() + "/close", Map.of())).andExpect(status().isOk());
+        assertThat(rb.getResponse().getContentAsString()).contains("event:closed");
+        rb.getRequest().getAsyncContext().complete();
+        rc.getRequest().getAsyncContext().complete();
+    }
+
     @Test
     void sendAndListInOrderWithAuthorAndPage() throws Exception {
         long a = newUser("alice"), b = newUser("bob");

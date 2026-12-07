@@ -18,9 +18,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/rooms")
 public class RoomController {
     private final RoomService rooms;
+    private final RoomEvents events;
 
-    public RoomController(RoomService rooms) {
+    public RoomController(RoomService rooms, RoomEvents events) {
         this.rooms = rooms;
+        this.events = events;
     }
 
     @PostMapping
@@ -42,13 +44,16 @@ public class RoomController {
 
     @PostMapping("/{id}/close")
     public CloseRoomResponse close(@RequestAttribute(UserIdFilter.ATTR) long uid, @PathVariable long id) {
-        return rooms.close(uid, id);
+        CloseRoomResponse closed = rooms.close(uid, id);
+        events.publish(id, "closed");
+        return closed;
     }
 
     /** 새로 들어오면 201, 이미 참여 중이면 200(멱등) */
     @PostMapping("/join")
     public ResponseEntity<RoomResponse> join(@RequestAttribute(UserIdFilter.ATTR) long uid, @RequestBody JoinRoomRequest body) {
         RoomService.Joined j = rooms.join(uid, body);
+        if (j.created()) events.publish(j.room().id(), "people");
         return ResponseEntity.status(j.created() ? HttpStatus.CREATED : HttpStatus.OK).body(j.room());
     }
 
@@ -69,6 +74,7 @@ public class RoomController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leave(@RequestAttribute(UserIdFilter.ATTR) long uid, @PathVariable long id) {
         rooms.leave(uid, id);
+        events.publish(id, "people");
     }
 
     @PostMapping("/{id}/agree")

@@ -3873,6 +3873,17 @@ test('전체 쪽수를 줄여 써도 읽은 쪽은 줄지 않고 서버에는 �
   fin(a);
 });
 
+test('전체 쪽수를 모르는 나중에 읽을 책의 [읽기]는 ISBN으로 쪽수를 찾아 채운다', async () => {
+  const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '토지 이야기', status: 'LATER', totalPages: null, isbn: '9788954439497' }));
+  a.ev(`roomAction('laterToSofa', { dataset: { id: '${a.state().later[0].id}' } })`);
+  await settle();
+  await settle();
+  assert.equal(calls(srv, 'GET', /^\/books\/search/).at(-1).path, '/books/search?q=9788954439497');
+  assert.equal(a.doc.getElementById('btp').value, '432');
+  assert.equal(a.state().reading, null, '채우기만 하고 [소파에 두기]는 사람이 누른다');
+  fin(a);
+});
+
 test('전체 쪽수를 모르는 나중에 읽을 책의 [읽기]는 쪽수부터 받고, 적으면 그 책이 소파에 오른다 (결정 #134)', async () => {
   const { srv, a } = await bookApp((s) => s.seedBook('alice', { title: '쪽수 모름', status: 'LATER', totalPages: null }));
   const later = a.state().later[0];

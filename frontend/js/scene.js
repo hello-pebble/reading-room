@@ -1115,6 +1115,7 @@ function createScene() {
     vilLabels = vilLabels.filter((l) => !vilNpcs.some((n) => n.lab === l.el));
     vilBub = vilBub.filter((b) => (b.i < 0 ? true : (b.el.remove(), false)));
     vilNpcs = [];
+    vilPick = vilPick.filter((k) => !k.userData.person);
     const taken = new Set();
     list.slice(0, PEOPLE_SPOTS.length).forEach((p, i) => {
       let h = 0;
@@ -1125,6 +1126,12 @@ function createScene() {
       const [x, z] = PEOPLE_SPOTS[s],
         gm = build({ ...AV_DEFAULT, ...(p.avatar || {}) });
       gm.root.userData.nodim = true;
+      // 누르면 친구 창이 뜨는 보이지 않는 상자. 캐릭터와 함께 움직이고 함께 지워진다 (결정 #145)
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.4, 1.3), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.y = 1.2;
+      hit.userData = { f: 'person:' + p.publicId, hull: true, person: true };
+      gm.root.add(hit);
+      vilPick.push(hit);
       villageG.add(gm.root);
       addLabel('@' + esc(p.nickname), x, 2.65, z);
       vilNpcs.push({ M: gm, x, z, rot: Math.atan2(PLAZA.cx - x, PLAZA.cz - z), ph: i * 2.3, lab: vilLabels[vilLabels.length - 1].el });

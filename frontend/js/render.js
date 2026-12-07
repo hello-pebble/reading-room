@@ -125,6 +125,10 @@ const LABEL = {
 };
 function stateLabel(f) {
   if (VIEW === 'neighbor') return f === 'shelf' ? '이웃집 책장 · 추천 책 꽂기' : '마을로 돌아가기';
+  if (f && f.startsWith('person:')) {
+    const p = (PZ.people || []).find((x) => x.publicId === f.slice(7));
+    return (p ? p.nickname : '이웃') + ' · 친구 요청';
+  }
   if (f && f.startsWith('neighbor:'))
     return houseName(NEIGHBORS.find((n) => n.id === f.slice(9))?.name || '이웃') + ' 방문';
   if (f === 'sofa') return S.reading ? '소파 · 『' + S.reading.title + '』 읽는 중' : '소파 · 읽을 책 올리기';

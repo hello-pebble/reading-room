@@ -162,7 +162,7 @@ function openF(f) {
   if (f !== 'mirror') zoom(false);
 }
 
-// 가구를 정확히 누르기 어려운 폰에서도 방 안의 모든 곳으로 가는 길: 머리말의 [오늘의 방]
+// 가구를 정확히 누르기 어려운 폰에서도 방 안의 모든 곳으로 가는 길: 머리말의 [내 방] (결정 #140)
 function openToday() {
   if (VIEW !== 'room') return toast('내 방에서 열 수 있어요');
   panelOpen = 'today';
@@ -189,10 +189,11 @@ function homeCard() {
     ['window', '🪟', '창문', ''],
     ['door', '🚪', '문', '마을로 나가기'],
   ];
-  return `${head('오늘의 방')}
+  return `${head('내 방')}
+  <label>오늘의 독서</label>
   <div class="card">${r ? `<b>『${esc(r.title)}』</b> 읽는 중${r.totalPages ? `<div class="progress" style="margin:8px 0 6px"><i style="width:${r.progress}%"></i></div>` : ''}<div class="muted">${r.totalPages ? r.progress + '% · ' : ''}${st}</div>` : '<b>소파가 비어 있어요</b><div class="muted" style="margin-top:4px">읽을 책을 올려두면 스탠드를 켤 수 있어요</div>'}
   <div class="muted" style="margin-top:6px">오늘 ${todayMin()}분${calData().streak ? ' · ' + calData().streak + '일 연속' : ''}</div></div>
-  <label>가구</label>${F.map(([k, ic, n, d]) => `<button class="home-f" data-act="home" data-f="${k}"><i>${ic}</i><span class="grow">${n}</span><span class="muted">${d}</span></button>`).join('')}
+  <label>바로가기</label>${F.map(([k, ic, n, d]) => `<button class="home-f" data-act="home" data-f="${k}"><i>${ic}</i><span class="grow">${n}</span><span class="muted">${d}</span></button>`).join('')}
   <p class="muted" style="margin-top:10px">방 안의 가구를 눌러도 돼요. 바닥을 누르면 캐릭터가 걸어가요.</p>`;
 }
 // 쪽수 → 퍼센트 자동 계산

@@ -138,6 +138,14 @@ function fakeServer() {
       return () => { srv.presence = srv.presence.filter((x) => x !== c); srv.presenceBroadcast(); };
     },
     plaza: [], // 광장 글 (오래된 것부터)
+    // 새 광장 글을 연결된 모두에게 밀어 준다 (event: message, 결정 #142)
+    plazaPush(msg) {
+      for (const c of srv.presence) c.send('event:message\ndata:' + JSON.stringify(msg) + '\n\n');
+    },
+    // 다른 사람이 지금 말한 것처럼
+    sayPlaza(label, content) { srv.plazaPush(srv.seedPlaza(label, content)); },
+    // 서버가 SSE 연결을 모두 끝낸다 (재시작·30분 만료)
+    dropPlaza() { for (const c of [...srv.presence]) if (c.close) c.close(); },
     // 그 계정이 쓴 광장 글을 미리 만들어 둔다. agoMs: 몇 ms 전에 썼는지
     seedPlaza(label, content, agoMs = 0) {
       const u = users[label];
@@ -548,6 +556,7 @@ function fakeServer() {
         const q = [], wait = [], enc = new TextEncoder();
         const c = { user, send(t) { const v = enc.encode(t); wait.length ? wait.shift().ok({ value: v, done: false }) : q.push(v); } };
         const end = () => { srv.presence = srv.presence.filter((x) => x !== c); srv.presenceBroadcast(); while (wait.length) wait.shift().no(Object.assign(new Error('aborted'), { name: 'AbortError' })); };
+        c.close = () => { srv.presence = srv.presence.filter((x) => x !== c); while (wait.length) wait.shift().ok({ done: true }); };
         if (init.signal) init.signal.addEventListener('abort', end);
         srv.presence.push(c);
         srv.presenceBroadcast();
@@ -567,6 +576,7 @@ function fakeServer() {
         if (last && last.content === content && t - Date.parse(last.createdAt) < 30000) return res(409, { error: 'DUPLICATE_MESSAGE', message: '같은 말을 연달아 보낼 수 없어요' });
         const msg = { id: ++seq, publicId: user.publicId, nickname: user.nickname, avatar: {}, content, createdAt: new Date(t).toISOString() };
         srv.plaza.push(msg);
+        srv.plazaPush(msg);
         return res(201, msg);
       }
       // 달력·월 목표 (독서한 날 = 끝난 스탠드·직접 기록과 완독한 날, 한국 날짜. 목표는 달별, 없으면 앞선 달에서 이어받음)

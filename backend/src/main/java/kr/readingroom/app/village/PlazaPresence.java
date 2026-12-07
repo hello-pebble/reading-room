@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import kr.readingroom.app.village.dto.PlazaMember;
+import kr.readingroom.app.village.dto.PlazaMessageResponse;
 import org.jooq.Record;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 광장 접속 인원 (결정 #91). 광장(돌바닥) 안에 있는 화면이 SSE 연결을 유지하는 동안 접속으로 센다. 누가 오거나 가면 연결된 모두에게
  * 지금 명단(presence 이벤트)을 보낸다. 같은 사람이 탭 여러 개로 와도 한 명이다.
  * 떠날 때 화면이 연결 이름(c)으로 leave를 보내면 바로 뺀다. 알리지 못하고 끊긴 연결은 heartbeat가 보내다 실패할 때 뺀다.
+ * 광장 새 글도 같은 연결로 보낸다(message 이벤트, 결정 #142).
  * ponytail: 서버 한 대의 메모리에 둔다. 서버를 여러 대로 늘리면 Redis pub/sub 같은 공용 저장소로 옮긴다.
  */
 @Service
@@ -72,6 +74,14 @@ public class PlazaPresence {
                 broadcast();
             }
         });
+    }
+
+    /**
+     * 새 광장 글을 연결된 모두에게 밀어 준다 (message 이벤트, 결정 #142). 저장(커밋)이 끝난 글로만 부른다.
+     * ponytail: 보내는 요청 안에서 차례로 쓴다. 느린 연결 때문에 보내기가 느려지면 따로 도는 스레드로 옮긴다.
+     */
+    public synchronized void publish(PlazaMessageResponse message) {
+        if (sendAll(SseEmitter.event().name("message").data(message, MediaType.APPLICATION_JSON).build())) broadcast();
     }
 
     void drop(SseEmitter e) {

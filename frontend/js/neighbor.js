@@ -17,6 +17,11 @@ const recommendedBooks = () => [
   ...(S.reading ? [{ key: 'reading', book: S.reading, status: '읽는 중' }] : []),
   ...S.finished.map((b) => ({ key: 'finished:' + b.id, book: b, status: '완독' })),
 ];
+// 추천에 붙일 수 있는 내 문구: 한줄평, 그다음 새 기록부터
+const myPhrases = (b) => [
+  ...(b.review ? [['한줄평', b.review]] : []),
+  ...(b.notes || []).slice().reverse().map((n) => [n.type === 'QUOTE' ? '인용구' : '메모', n.content]),
+];
 const currentGift = () => S.recommendations[VIEW === 'neighbor' ? visitingNeighbor : 'me'] || null;
 
 function visitNeighbor(id) {
@@ -78,6 +83,8 @@ function openNeighbor(f) {
 function giftCard(g) {
   return `<div class="neighbor-gift">${bthumb(g.book)}<div><b>『${esc(g.book.title)}』</b><p class="muted">${esc(g.book.author || '')}</p></div></div>`;
 }
+// 함께 보낸 문구. 버튼 옆 좁은 칸이 아니라 카드 전체 폭에 둔다
+const giftMessage = (g) => (g.book.message ? `<p class="gift-msg">“${esc(g.book.message)}”</p>` : '');
 function neighborShelfPanel() {
   const n = neighborNow();
   if (!n) return head('이웃집');
@@ -109,6 +116,7 @@ function neighborShelfBody(n) {
     return (
       head(esc(n.name) + '의 책장') + nbOwnerBooks(n) +
       giftCard(gift) +
+      giftMessage(gift) +
       `<p class="muted">책장 아래 칸에 꽂아 두었어요. 집 주인이 확인하면 다시 한 권을 추천할 수 있어요.</p>` +
       (API.enabled
         ? '' // 집 주인 확인을 재현하는 도구는 체험판에만 있다
@@ -117,6 +125,20 @@ function neighborShelfBody(n) {
           : `<details class="neighbor-demo"><summary>테스트 도구</summary><p class="muted">체험판에서는 집 주인의 확인을 직접 재현할 수 있어요.</p><button data-act="giftOwner">집 주인 시점으로 보기</button></details>`)
     );
   const books = recommendedBooks();
+  const pick = books.find((b) => b.key === panelView.pick);
+  if (pick) {
+    const phrases = myPhrases(pick.book);
+    const opt = (i, label, text) =>
+      `<button class="phrase${(panelView.msg ?? -1) === i ? ' on' : ''}" data-act="giftMsg" data-i="${i}" aria-pressed="${(panelView.msg ?? -1) === i}"><span class="muted">${label}</span>${text}</button>`;
+    return (
+      head(esc(n.name) + '의 책장') +
+      `<div class="neighbor-choice">${bthumb(pick.book)}<div class="grow"><b>『${esc(pick.book.title)}』</b><div class="muted">${esc(pick.book.author || '')}</div></div></div>` +
+      `<label>함께 보낼 문구</label>` +
+      opt(-1, '', '문구 없이 책만') +
+      phrases.map(([label, text], i) => opt(i, label, esc(text))).join('') +
+      `<div class="row foot" style="margin-top:14px"><button data-act="giftBack">뒤로</button><button class="primary grow" data-act="giftSend">책 꽂기</button></div>`
+    );
+  }
   return (
     head(esc(n.name) + '의 책장') + nbOwnerBooks(n) +
     `<p>추천하고 싶은 책을 아래 칸에 꽂아 두세요. 집 주인에게 내 닉네임이 함께 보여요.</p><p class="muted">읽는 중이거나 다 읽은 책만 추천할 수 있어요. 한 집에 확인 전까지 한 권만 둘 수 있어요.</p>` +
@@ -130,7 +152,7 @@ function neighborShelfBody(n) {
       : '<p class="muted">아직 추천할 수 있는 책이 없어요. 내 방 소파에 책을 올리거나 한 권을 완독해 주세요.</p>')
   );
 }
-function putRecommendation(key) {
+function putRecommendation(key, message) {
   const n = neighborNow(),
     chosen = recommendedBooks().find((b) => b.key === key);
   if (VIEW !== 'neighbor' || !n) return false;
@@ -143,13 +165,13 @@ function putRecommendation(key) {
     return false;
   }
   if (API.enabled) {
-    serverPutRecommendation(n, chosen.book); // 서버가 받아들이면 아래 칸에 보인다
+    serverPutRecommendation(n, chosen.book, message); // 서버가 받아들이면 아래 칸에 보인다
     return true;
   }
   const b = chosen.book;
   S.recommendations[n.id] = {
     from: 'me',
-    book: { title: b.title, author: b.author || '', cover: b.cover || '', isbn: b.isbn || '' },
+    book: { title: b.title, author: b.author || '', cover: b.cover || '', isbn: b.isbn || '', message: message || '' },
     at: Date.now(),
   };
   save();
@@ -171,11 +193,31 @@ function incomingGiftHtml() {
   const mine = ownsBook(g.book);
   // 책(표지·제목·저자)과 같은 줄 오른쪽에 버튼을 세로로 둔다. 자리가 좁아 짧게 쓰고 원래 이름은 aria-label·title에 (결정 #123)
   const btn = (attrs, short, full) => `<button ${attrs} aria-label="${full}" title="${full}">${short}</button>`;
-  return `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b><div class="row gift-row"><div class="grow">${giftCard(g)}${mine ? '<p class="muted" style="margin:0">이미 내 책에 있어요.</p>' : ''}</div><div class="gift-acts">${mine ? '' : btn('class="primary" data-act="giftLater"', '담기', '나중에 읽을 책에 담기')}${btn('data-act="giftRead" data-house="me"', '확인', mine ? '확인했어요' : '담지 않고 확인만')}</div></div></div>`;
+  return `<div class="card"><b>${API.enabled && g.from ? esc(g.from) + '님이 꽂아 둔 책' : '이웃이 꽂아 둔 책'} ✦</b><div class="row gift-row"><div class="grow">${giftCard(g)}${mine ? '<p class="muted" style="margin:0">이미 내 책에 있어요.</p>' : ''}</div><div class="gift-acts">${mine ? '' : btn('class="primary" data-act="giftLater"', '담기', '나중에 읽을 책에 담기')}${btn('data-act="giftRead" data-house="me"', '확인', mine ? '확인했어요' : '담지 않고 확인만')}</div></div>${giftMessage(g)}</div>`;
 }
 function neighborAction(act, b) {
   if (act === 'giftPut') {
-    putRecommendation(b.dataset.key);
+    const chosen = recommendedBooks().find((x) => x.key === b.dataset.key);
+    if (chosen && myPhrases(chosen.book).length) {
+      panelView = { pick: chosen.key }; // 남긴 문구가 있으면 고르는 화면을 먼저 보여 준다 (결정 #135)
+      renderPanel();
+    } else putRecommendation(b.dataset.key);
+    return true;
+  }
+  if (act === 'giftMsg') {
+    panelView.msg = Number(b.dataset.i);
+    renderPanel();
+    return true;
+  }
+  if (act === 'giftBack') {
+    panelView = {};
+    renderPanel();
+    return true;
+  }
+  if (act === 'giftSend') {
+    const chosen = recommendedBooks().find((x) => x.key === panelView.pick);
+    const phrase = chosen && myPhrases(chosen.book)[panelView.msg ?? -1];
+    putRecommendation(panelView.pick, phrase ? phrase[1] : '');
     return true;
   }
   if (act === 'giftOwner') {

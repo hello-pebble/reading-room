@@ -50,7 +50,7 @@ function markHouseGone(pid) {
   });
 }
 
-const bookFromRec = (b) => ({ title: b.title, author: b.author || '', cover: b.coverUrl || '', isbn: b.isbn || '' });
+const bookFromRec = (b) => ({ title: b.title, author: b.author || '', cover: b.coverUrl || '', isbn: b.isbn || '', message: b.message || '' });
 
 // 지도의 집을 눌렀다: 친구가 사는 집만 들어간다
 function serverVisitNeighbor(id) {
@@ -106,11 +106,11 @@ async function visitFriend(pid) {
 
 // 책 꽂기: 서버가 받아들이면(한 집에 하나, 읽는 중·완독만) 아래 칸에 보인다
 let recBusy = false; // 책 꽂기·추천 확인을 또 누르면 무시한다 (광클, 결정 #118)
-async function serverPutRecommendation(n, book) {
+async function serverPutRecommendation(n, book, message) {
   if (recBusy) return;
   recBusy = true;
   try {
-    const r = await API.post('/neighbors/' + encodeURIComponent(n.pid) + '/recommendation', { bookId: book.id });
+    const r = await API.post('/neighbors/' + encodeURIComponent(n.pid) + '/recommendation', { bookId: book.id, message: message || undefined });
     S.recommendations[n.id] = { from: 'me', book: bookFromRec(r.book), at: Date.now() };
     n.occupied = true;
     save();

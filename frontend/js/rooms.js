@@ -223,8 +223,9 @@ async function loadBookRooms(id) {
 // 들어갈 때와 대화창이 열려 있는 동안(rooms-chat.js의 roomFetch) 받는다. 바뀐 게 없으면 아무것도 다시 그리지 않고,
 // 바뀌면 인원 글자만 고치고 참여자 탭·모달만 다시 그린다(쓰던 대화 입력칸은 건드리지 않는다). quiet: 확인 중 실패는 조용히
 const PEOPLE_BUSY = new Set();
-async function loadCampPeople(n, quiet) {
-  if (PEOPLE_BUSY.has(n.id)) return;
+const PEOPLE_AGAIN = new Set(); // 받는 중에 또 바뀌었다는 알림(changed)이 오면 한 번 더 받는다
+async function loadCampPeople(n, quiet, changed) {
+  if (PEOPLE_BUSY.has(n.id)) return void (changed && PEOPLE_AGAIN.add(n.id));
   PEOPLE_BUSY.add(n.id);
   try {
     const list = await API.get('/rooms/' + n.sid + '/participants');
@@ -248,6 +249,7 @@ async function loadCampPeople(n, quiet) {
     if (!quiet) toast(e.message);
   } finally {
     PEOPLE_BUSY.delete(n.id);
+    if (PEOPLE_AGAIN.delete(n.id)) loadCampPeople(n, true);
   }
 }
 function serverStayEnter(n) {

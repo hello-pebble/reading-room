@@ -229,7 +229,16 @@ function vTarget(f) {
     s = VSLOTS[Math.min(i, VSLOTS.length - 1)];
   return [Math.min(VIL.X - 0.8, s[0] + 0.9), Math.min(VIL.Y - 0.8, s[1] + 0.9)];
 }
+// 서버 마을에 처음 왔을 때 한 번 보이는 안내 (결정 #144). 신고 버튼 대신 초대한 사람에게 알린다
+const plazaRulesPanel = () =>
+  '<div class="panel-head"><h2>광장에서 지켜 주세요</h2></div>' +
+  '<ul><li>서로 존중하며 이야기해요.</li><li>개인정보(전화번호, 주소 등)는 적지 마세요.</li><li>불편한 글이나 오류를 보면 <b>초대해 준 사람에게 알려 주세요.</b></li></ul>' +
+  '<button class="primary" data-act="rulesOk" style="width:100%">확인</button>';
 function openV(f) {
+  if (f.startsWith('person:')) {
+    frOpenPerson(f.slice(7)); // 광장 이름을 눌렀을 때와 같은 친구 창 (결정 #145)
+    return;
+  }
   if (f.startsWith('neighbor:')) {
     visitNeighbor(f.slice(9));
     return;
@@ -338,6 +347,7 @@ function syncPlazaChat() {
     lg.innerHTML = plazaLogHtml();
     lg.scrollTop = lg.scrollHeight;
     pzHeadText();
+    if (API.enabled && API.token && !S.rulesSeen && !panelOpen) openV('rules');
   }
 }
 // 폰 키보드가 올라오면 하단 채팅창이 키보드 위로 올라오게 한다

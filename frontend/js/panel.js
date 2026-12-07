@@ -94,6 +94,7 @@ function renderPanel() {
   if (f === 'window') h = windowPanel();
   if (f === 'neighborShelf') h = neighborShelfPanel();
   if (f === 'friends') h = friendsPanel();
+  if (f === 'rules') h = plazaRulesPanel();
   if (f === 'login') h = loginPanel();
   if (f === 'guestFail') h = guestFailPanel();
   if (f === 'account') h = accountPanel();
@@ -113,6 +114,11 @@ const onPanelClick = (e) => {
     return;
   }
   if (act === 'handle') return panel.classList.toggle('full');
+  if (act === 'rulesOk') {
+    S.rulesSeen = true;
+    save();
+    return closePanel();
+  }
   if (act === 'askNotify') {
     askNotify();
     return;

@@ -890,6 +890,7 @@ const bookApp = async (setup) => {
   a.ev('BOOK_SAVE_DELAY=20'); // 쪽수 저장 대기를 줄인다
   await settle();
   await settle();
+  a.ev('S.rulesSeen = true'); // 광장 첫 안내(결정 #144)는 그 테스트에서만 본다
   return { srv, a };
 };
 const readingSeed = (srv, extra = {}) =>
@@ -1449,6 +1450,36 @@ test('서버 광장: 글을 보내면 서버가 만든 글이 보이고 칸이 �
   say(a, '광장 밖에서');
   await settle();
   assert.equal(calls(srv, 'POST', /plaza/).length, 3, '광장 밖이어도 마을 안이면 보낸다 (결정 #94)');
+  fin(a);
+});
+
+test('서버 광장 첫 안내: 처음 마을에 오면 뜨고, [확인]하면 다시 뜨지 않는다 (결정 #144)', async () => {
+  const { a } = await plazaApp();
+  a.ev('S.rulesSeen = false');
+  await enterPlaza(a);
+  await sleep(150);
+  assert.equal(a.ev('panelOpen'), 'rules');
+  assert.match(text(a, 'panel'), /광장에서 지켜 주세요.*서로 존중하며.*개인정보\(전화번호, 주소 등\)는 적지 마세요.*초대해 준 사람에게 알려 주세요/s);
+  a.click('#panel [data-act=rulesOk]');
+  assert.equal(a.ev('panelOpen'), null);
+  a.ev("VIEW = 'room'; syncPlazaChat(); VIEW = 'village'; syncPlazaChat()");
+  await settle();
+  assert.equal(a.ev('panelOpen'), null);
+  fin(a);
+});
+
+test('마을의 캐릭터를 누르면 광장 이름을 눌렀을 때와 같은 친구 창이 뜬다 (결정 #145)', async () => {
+  const { srv, a } = await plazaApp();
+  await enterPlaza(a);
+  srv.joinPlaza('bob');
+  await sleep(30);
+  const pid = srv.users.bob.publicId;
+  assert.equal(a.ev(`stateLabel('person:${pid}')`), '밥 · 친구 요청');
+  a.ev(`openV('person:${pid}')`);
+  await settle();
+  assert.equal(a.ev('panelOpen'), 'friends');
+  assert.match(text(a, 'panel'), /밥/);
+  assert.ok(a.doc.querySelector('#panel [data-act=frAsk]'));
   fin(a);
 });
 

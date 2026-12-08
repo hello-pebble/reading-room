@@ -328,7 +328,7 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
     const ctrls = [...p.querySelectorAll('button,input,textarea,select')].filter(e => e.offsetParent !== null && !folded(e));
     ctrls.forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > pr.right + 1 || r.left < pr.left - 1)) issues.push('창 밖으로 나감: ' + (e.innerText || e.id).slice(0, 12)); });
     // 탭 글자는 한 줄이어야 한다 (폰 폭에서 "친/구"처럼 글자 중간이 꺾이던 결함)
-    p.querySelectorAll('.tabs button').forEach(b => { const rg = document.createRange(); rg.selectNodeContents(b); if (new Set([...rg.getClientRects()].map(r => Math.round(r.top))).size > 1) issues.push('탭 글자 줄바꿈: ' + b.innerText.replace(/\s+/g, ' ')); });
+    p.querySelectorAll('.tabs button,.seg button').forEach(b => { const rg = document.createRange(); rg.selectNodeContents(b); if (new Set([...rg.getClientRects()].map(r => Math.round(r.top))).size > 1) issues.push('탭 글자 줄바꿈: ' + b.innerText.replace(/\s+/g, ' ')); });
     for (let i = 0; i < ctrls.length; i++) for (let j = i + 1; j < ctrls.length; j++) {
       const a = ctrls[i], b = ctrls[j];
       if (a.contains(b) || b.contains(a) || a.closest('.foot') || b.closest('.foot')) continue;   // 고정 버튼 줄 밑 스크롤은 의도된 구조
@@ -350,6 +350,8 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
   }
   // 내 계정 창과 막 만든 복구 코드 카드: 26자리 코드가 폰 폭에서 넘치지 않는다 (결정 #104)
   for (const [n, js] of [
+    // 기록이 3개 이상이면 나오는 '기록 찾기' 줄: 검색칸이 종류 버튼을 눌러 글자가 세로로 꺾이던 결함
+    ['소파 기록 찾기', "S.reading={title:'책',author:'지은이',startedAt:today(),page:1,totalPages:100,progress:1,notes:[0,1,2].map(i=>({type:'MEMO',content:'기록'+i,at:today()}))};openF('sofa')"],
     ['내 계정', "ACCT.locked=false;ACCT.view=null;ACCT.rec=null;openAccount('account')"],
     ['복구 코드 카드', "ACCT.locked=false;ACCT.view='save';ACCT.rec={code:'FERYU6BXKQ2MZP7WT3HJ8NVC4D',createdAt:'2026-11-28T03:00:00Z'};openAccount('account')"],
     ['기존 계정 로그인', "ACCT.locked=false;ACCT.view='login';ACCT.confirm=false;openAccount('account','코드를 확인해 주세요')"],

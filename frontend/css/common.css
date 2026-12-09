@@ -70,7 +70,7 @@ input[type='number']::-webkit-outer-spin-button {
   margin: 0;
 }
 textarea {
-  resize: vertical;
+  resize: none; /* 크기는 못 바꾸고, 넘치면 안에서 서비스 스크롤바로 스크롤한다 */
   min-height: 70px;
 }
 label {
@@ -334,13 +334,14 @@ select {
 .panel-head h2:focus {
   outline: none;
 }
-/* 공통 스크롤바: 얇고 연한 둥근 막대, 화살표·바탕 없음. 광장 채팅, 공유방 대화, 모든 모달 창이 같은 모양을 쓴다 (크롬·엣지·사파리는 ::-webkit-scrollbar, 파이어폭스는 @supports) */
+/* 공통 스크롤바(글 입력칸 textarea 포함): 얇고 연한 둥근 막대, 화살표·바탕 없음. 광장 채팅, 공유방 대화, 모든 모달 창이 같은 모양을 쓴다 (크롬·엣지·사파리는 ::-webkit-scrollbar, 파이어폭스는 @supports) */
 @supports not selector(::-webkit-scrollbar) {
   #pzLog,
   .rlog,
   .plog,
   .cm-body,
-  aside.panel {
+  aside.panel,
+  textarea {
     scrollbar-width: thin;
     scrollbar-color: rgba(138, 125, 106, 0.42) transparent;
   }
@@ -349,21 +350,24 @@ select {
 .rlog::-webkit-scrollbar,
 .plog::-webkit-scrollbar,
 .cm-body::-webkit-scrollbar,
-aside.panel::-webkit-scrollbar {
+aside.panel::-webkit-scrollbar,
+textarea::-webkit-scrollbar {
   width: 6px;
 }
 #pzLog::-webkit-scrollbar-track,
 .rlog::-webkit-scrollbar-track,
 .plog::-webkit-scrollbar-track,
 .cm-body::-webkit-scrollbar-track,
-aside.panel::-webkit-scrollbar-track {
+aside.panel::-webkit-scrollbar-track,
+textarea::-webkit-scrollbar-track {
   background: transparent;
 }
 #pzLog::-webkit-scrollbar-thumb,
 .rlog::-webkit-scrollbar-thumb,
 .plog::-webkit-scrollbar-thumb,
 .cm-body::-webkit-scrollbar-thumb,
-aside.panel::-webkit-scrollbar-thumb {
+aside.panel::-webkit-scrollbar-thumb,
+textarea::-webkit-scrollbar-thumb {
   background: rgba(138, 125, 106, 0.42);
   border-radius: 999px;
 }
@@ -371,14 +375,16 @@ aside.panel::-webkit-scrollbar-thumb {
 .rlog::-webkit-scrollbar-thumb:hover,
 .plog::-webkit-scrollbar-thumb:hover,
 .cm-body::-webkit-scrollbar-thumb:hover,
-aside.panel::-webkit-scrollbar-thumb:hover {
+aside.panel::-webkit-scrollbar-thumb:hover,
+textarea::-webkit-scrollbar-thumb:hover {
   background: rgba(138, 125, 106, 0.7);
 }
 #pzLog::-webkit-scrollbar-button,
 .rlog::-webkit-scrollbar-button,
 .plog::-webkit-scrollbar-button,
 .cm-body::-webkit-scrollbar-button,
-aside.panel::-webkit-scrollbar-button {
+aside.panel::-webkit-scrollbar-button,
+textarea::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;

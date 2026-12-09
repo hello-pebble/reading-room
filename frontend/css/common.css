@@ -54,6 +54,21 @@ textarea {
   border-radius: 10px;
   background: #fff;
 }
+input:disabled {
+  background: #f1ebdd;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+/* 쪽수는 직접 적으므로 위아래 +,- 버튼을 없앤다 */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 textarea {
   resize: vertical;
   min-height: 70px;

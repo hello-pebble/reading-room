@@ -64,6 +64,18 @@ test('이웃집 추천: 읽는 중·완독만 선택하고, 집마다 한 권을
   fin(a);
 });
 
+test('빈 책장: 읽을 책 올리기 버튼이 소파의 책 등록 창으로 바로 연결된다', () => {
+  const a = load();
+  a.ev(`S.onboard=0;S.reading=null;S.finished=[];openF('shelf')`);
+  const btn = a.doc.querySelector('#panel [data-act="shelfToSofa"]');
+  assert.ok(btn, '빈 책장에 버튼이 보여야 한다');
+  btn.click();
+  assert.equal(a.ev('panelOpen'), 'sofa');
+  assert.ok(a.doc.getElementById('bt'), '제목 입력칸이 있는 등록 화면이어야 한다');
+  a.ev(`S.reading={id:1,title:'t',author:'a',totalPages:100,page:0,progress:0,notes:[],rooms:[]};openF('shelf')`);
+  assert.equal(a.doc.querySelector('#panel [data-act="shelfToSofa"]'), null, '읽는 책이 있으면 버튼을 숨긴다');
+});
+
 test('추천받은 책: 내 책장에 표시하고 확인하면 칸을 비우며, 추천할 책이 없으면 빈 안내를 보인다', () => {
   const a = load();
   a.ev(`S.recommendations.me={from:'neighbor-0',book:{title:'추천받은 책',author:'저자'},at:Date.now()};render();openF('shelf')`);
@@ -487,15 +499,15 @@ test('진행률: 전체 쪽수가 없으면 0, 있으면 퍼센트', () => {
   fin(a);
 });
 
-test('책 등록: 전체 쪽수는 꼭 1~9999 (비우거나 음수·0이면 올리지 않고 안내, 초대형은 9999로 맞춘다) (결정 #134)', () => {
-  const cases = [['-10', null], ['0', null], ['', null], ['1e21', 9999], ['99999', 9999], ['320', 320]];
+test('책 등록: 전체 쪽수는 꼭 1~9999 (비우거나 음수·0이면 올리지 않고 안내, 9999를 넘으면 자르지 않고 안내) (결정 #134·#148)', () => {
+  const cases = [['-10', null], ['0', null], ['', null], ['1e21', 'over'], ['99999', 'over'], ['320', 320]];
   for (const [input, expected] of cases) {
     const a = load();
     a.ev(`S.reading=null;openF('sofa');panelView={t:'책',a:'저자',tp:'${input}'};renderPanel()`);
     a.click('#panel [data-act=addBook]');
-    if (expected === null) {
+    if (expected === null || expected === 'over') {
       assert.equal(a.state().reading, null, `입력 "${input}"은 소파에 올리지 않는다`);
-      assert.match(text(a, 'btpE'), /전체 쪽수를 먼저 입력해 주세요/);
+      assert.match(text(a, 'btpE'), expected === 'over' ? /9999쪽까지/ : /전체 쪽수를 먼저 입력해 주세요/);
     } else assert.equal(a.state().reading.totalPages, expected, `입력 "${input}"`);
     fin(a);
   }
@@ -2782,6 +2794,29 @@ test('서버 책 검색: 찾은 책을 고르면 ISBN으로 쪽수·표지를 �
   assert.equal(c[0].body.coverUrl, 'https://img.test/nl.jpg');
   assert.equal(c[0].body.totalPages, 432);
   assert.equal(a.state().reading.isbn, '9788954439497');
+  fin(a);
+});
+
+test('소파에 올릴 때 전체 쪽수가 9999를 넘으면 9999로 자르지 않고 알려 준다', () => {
+  const a = load();
+  a.ev(`S.onboard=0;S.reading=null;openF('sofa');panelView={t:'책',a:'저자',tp:'128128'};renderPanel()`);
+  a.click('#panel [data-act=addBook]');
+  assert.match(a.doc.getElementById('btpE').textContent, /9999쪽까지/);
+  assert.equal(a.ev('S.reading'), null);
+});
+
+test('서버 책 검색: 검색이 채운 쪽수는 잠기고, [다시 찾기]를 누르면 직접 고칠 수 있다', async () => {
+  const { a } = await bookApp();
+  sofa(a);
+  a.ev(`panelView.q = '토지'; runSearch()`);
+  await settle();
+  await settle();
+  a.click('#panel [data-act=bpick][data-i="0"]');
+  await settle();
+  await settle();
+  assert.equal(a.doc.getElementById('btp').readOnly, true);
+  a.click('#panel [data-act=bclear]');
+  assert.equal(a.doc.getElementById('btp').readOnly, false);
   fin(a);
 });
 

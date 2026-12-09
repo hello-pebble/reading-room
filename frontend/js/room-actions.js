@@ -111,9 +111,10 @@ function roomAction(act, b) {
       document.getElementById('baE').textContent = '저자를 입력해 주세요';
       bad = true;
     }
-    const tp = Math.round(+panelView.tp) >= 1 ? Math.min(9999, Math.round(+panelView.tp)) : null; // 전체 쪽수: 1~9999
+    const n = Math.round(+panelView.tp),
+      tp = n >= 1 && n <= 9999 ? n : null; // 전체 쪽수: 1~9999. 넘으면 9999로 자르지 않고 알려 준다
     if (!tp) {
-      document.getElementById('btpE').textContent = '전체 쪽수를 먼저 입력해 주세요 (1~9999쪽)'; // 소파에 올릴 때 꼭 필요하다 (결정 #134)
+      document.getElementById('btpE').textContent = n > 9999 ? '전체 쪽수는 9999쪽까지 적을 수 있어요' : '전체 쪽수를 먼저 입력해 주세요 (1~9999쪽)'; // 소파에 올릴 때 꼭 필요하다 (결정 #134)
       bad = true;
     }
     if (bad) return true;
@@ -143,6 +144,10 @@ function roomAction(act, b) {
     render();
     renderPanel();
     toast('소파에 『' + t + '』' + eulReul(t) + ' 올렸어요');
+    return true;
+  }
+  if (act === 'shelfToSofa') {
+    openF('sofa'); // 빈 책장에서 소파의 책 등록 창으로 바로 간다
     return true;
   }
   if (act === 'laterToSofa') {
@@ -518,6 +523,7 @@ function roomAction(act, b) {
       t: it.title,
       a: it.author,
       tp: it.pages || '',
+      tpAuto: !!it.pages, // 검색이 채운 쪽수는 고치지 못하게 잠근다. [다시 찾기]로 풀 수 있다
       cover: it.cover,
       isbn: it.isbn,
       res: null,
@@ -528,7 +534,7 @@ function roomAction(act, b) {
     return true;
   }
   if (act === 'bclear') {
-    Object.assign(panelView, { cover: '', isbn: '', res: null, msg: '' });
+    Object.assign(panelView, { cover: '', isbn: '', tpAuto: false, res: null, msg: '' });
     renderPanel();
     return true;
   }

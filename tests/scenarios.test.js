@@ -2805,7 +2805,7 @@ test('소파에 올릴 때 전체 쪽수가 9999를 넘으면 9999로 자르지 
   assert.equal(a.ev('S.reading'), null);
 });
 
-test('서버 책 검색: 검색이 채운 쪽수는 잠기고, [다시 찾기]를 누르면 직접 고칠 수 있다', async () => {
+test('서버 책 검색: 검색이 채운 제목·저자·쪽수는 잠기고, [다시 찾기]를 누르면 직접 고칠 수 있다', async () => {
   const { a } = await bookApp();
   sofa(a);
   a.ev(`panelView.q = '토지'; runSearch()`);
@@ -2814,9 +2814,9 @@ test('서버 책 검색: 검색이 채운 쪽수는 잠기고, [다시 찾기]�
   a.click('#panel [data-act=bpick][data-i="0"]');
   await settle();
   await settle();
-  assert.equal(a.doc.getElementById('btp').readOnly, true);
+  for (const id of ['bt', 'ba', 'btp']) assert.equal(a.doc.getElementById(id).disabled, true, id);
   a.click('#panel [data-act=bclear]');
-  assert.equal(a.doc.getElementById('btp').readOnly, false);
+  for (const id of ['bt', 'ba', 'btp']) assert.equal(a.doc.getElementById(id).disabled, false, id);
   fin(a);
 });
 

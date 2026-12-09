@@ -161,7 +161,7 @@ function roomAction(act, b) {
       // 전체 쪽수를 모르는 책은 쪽수부터 받는다 (결정 #134): 올리는 창을 책 정보로 채워 열고, 쪽수를 적으면 그 책이 소파에 오른다
       const lb = S.later[i];
       openF('sofa');
-      panelView = { t: lb.title, a: lb.author || '', cover: lb.cover || '', isbn: lb.isbn || '', tp: '', laterId: lb.id };
+      panelView = { t: lb.title, a: lb.author || '', cover: lb.cover || '', isbn: lb.isbn || '', tp: '', laterId: lb.id, pickLock: true };
       renderPanel();
       toast('전체 쪽수를 먼저 입력해 주세요');
       fillBookDetails(lb.isbn); // 검색에서 고를 때처럼 ISBN으로 쪽수를 찾아 채운다 (결정 #139)
@@ -523,7 +523,8 @@ function roomAction(act, b) {
       t: it.title,
       a: it.author,
       tp: it.pages || '',
-      tpAuto: !!it.pages, // 검색이 채운 쪽수는 고치지 못하게 잠근다. [다시 찾기]로 풀 수 있다
+      tpAuto: !!it.pages, // 검색이 채운 쪽수·제목·저자는 고치지 못하게 잠근다. [다시 찾기]로 풀 수 있다
+      pickLock: true,
       cover: it.cover,
       isbn: it.isbn,
       res: null,
@@ -534,7 +535,7 @@ function roomAction(act, b) {
     return true;
   }
   if (act === 'bclear') {
-    Object.assign(panelView, { cover: '', isbn: '', tpAuto: false, res: null, msg: '' });
+    Object.assign(panelView, { cover: '', isbn: '', tpAuto: false, pickLock: false, res: null, msg: '' });
     renderPanel();
     return true;
   }

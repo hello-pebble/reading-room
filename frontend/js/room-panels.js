@@ -13,10 +13,10 @@ function sofaPanel() {
   <div class="muted" id="bmsg" style="margin-top:4px">${esc(pv.msg || '')}</div>
   ${pv.res && pv.res.length ? pv.res.map((it, i) => `<button class="book" data-act="bpick" data-i="${i}">${bthumb(it)}<div class="grow"><div>『${esc(it.title)}』</div><div class="muted">${esc(it.author || '저자 정보 없음')}${it.pages ? ' · ' + it.pages + '쪽' : ''}</div></div></button>`).join('') : ''}
   ${picked ? `<div class="card row">${bthumb({ title: pv.t || '', cover: pv.cover })}<div class="grow"><b>『${esc(pv.t || '')}』</b><div class="muted">${esc(pv.a || '')}${pv.tp ? ' · ' + pv.tp + '쪽' : ''}</div></div><button class="ghost" data-act="bclear">다시 찾기</button></div>` : ''}
-  <label for="bt">제목</label><input id="bt" placeholder="데미안" value="${esc(pv.t || '')}"><div class="err" id="btE"></div>
-  <label for="ba">저자</label><input id="ba" placeholder="헤르만 헤세" value="${esc(pv.a || '')}"><div class="err" id="baE"></div>
-  <label for="btp">전체 쪽수 (꼭 적어 주세요)</label><input id="btp" type="number" min="1" max="9999" inputmode="numeric" placeholder="예: 320" required value="${esc(pv.tp || '')}"${pv.tpAuto ? ' readonly' : ''}><div class="err" id="btpE"></div>
-  <div class="muted" style="margin-top:4px">책을 찾으면 표지, 제목, 저자, 쪽수가 한 번에 채워져요. ${pv.tpAuto ? '찾은 쪽수는 고칠 수 없어요. 다르면 [다시 찾기]를 눌러 직접 적어 주세요.' : '쪽수가 비어 있으면 책 뒤표지나 서점에서 확인해 직접 적어 주세요.'}</div>
+  <label for="bt">제목</label><input id="bt" placeholder="데미안" value="${esc(pv.t || '')}"${pv.pickLock && pv.t ? ' disabled' : ''}><div class="err" id="btE"></div>
+  <label for="ba">저자</label><input id="ba" placeholder="헤르만 헤세" value="${esc(pv.a || '')}"${pv.pickLock && pv.a ? ' disabled' : ''}><div class="err" id="baE"></div>
+  <label for="btp">전체 쪽수 (꼭 적어 주세요)</label><input id="btp" type="number" min="1" max="9999" inputmode="numeric" placeholder="예: 320" required value="${esc(pv.tp || '')}"${pv.tpAuto ? ' disabled' : ''}><div class="err" id="btpE"></div>
+  <div class="muted" style="margin-top:4px">책을 찾으면 표지, 제목, 저자, 쪽수가 한 번에 채워져요. ${pv.tpAuto ? '찾은 제목·저자·쪽수는 고칠 수 없어요. 다르면 [다시 찾기]를 눌러 직접 적어 주세요.' : '쪽수가 비어 있으면 책 뒤표지나 서점에서 확인해 직접 적어 주세요.'}</div>
   <div class="foot" style="margin-top:14px"><button class="primary" data-act="addBook" style="width:100%">소파에 두기</button></div>`
     );
   }
@@ -42,7 +42,7 @@ function sofaPanel() {
     head('소파 · 읽는 중') +
     `<div class="card"><div class="row">${bthumb(r)}<div class="grow"><b>『${esc(r.title)}』</b><div class="muted">${esc(r.author)} · ${shortDate(r.startedAt)}부터</div></div></div>
   <label for="pg" style="margin-top:12px">어디까지 읽었나요?</label>
-  <div class="row pgRow"><span class="muted">현재</span><input id="pg" type="number" min="0" inputmode="numeric" placeholder="현재 쪽" aria-label="현재 쪽" value="${r.page == null ? '' : r.page}"><span class="muted">/ 전체</span><input id="tp" type="number" min="1" inputmode="numeric" placeholder="전체 쪽" aria-label="전체 쪽수" value="${r.totalPages || ''}"><span class="muted">쪽</span><b id="pv" class="grow" style="font-weight:normal;font-size:24px;text-align:right">${r.totalPages ? r.progress + '%' : ''}</b></div>
+  <div class="row pgRow"><span class="muted">현재</span><input id="pg" type="number" min="0" inputmode="numeric" placeholder="현재 쪽" aria-label="현재 쪽" value="${r.page == null ? '' : r.page}"><span class="muted">/ 전체</span><input id="tp" type="number" min="1" inputmode="numeric" placeholder="전체 쪽" aria-label="전체 쪽수" value="${r.totalPages || ''}"${r.isbn && r.totalPages ? ' disabled' : ''}><span class="muted">쪽</span><b id="pv" class="grow" style="font-weight:normal;font-size:24px;text-align:right">${r.totalPages ? r.progress + '%' : ''}</b></div>
   <div class="progress" style="margin:8px 0 4px"><i style="width:${r.progress || 0}%"></i></div>
   <div class="muted" id="pgHint">${pgHint(r)}</div></div>
   <label>오늘 읽은 부분 남기기</label>

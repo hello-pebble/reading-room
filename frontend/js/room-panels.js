@@ -15,8 +15,8 @@ function sofaPanel() {
   ${picked ? `<div class="card row">${bthumb({ title: pv.t || '', cover: pv.cover })}<div class="grow"><b>『${esc(pv.t || '')}』</b><div class="muted">${esc(pv.a || '')}${pv.tp ? ' · ' + pv.tp + '쪽' : ''}</div></div><button class="ghost" data-act="bclear">다시 찾기</button></div>` : ''}
   <label for="bt">제목</label><input id="bt" placeholder="데미안" value="${esc(pv.t || '')}"><div class="err" id="btE"></div>
   <label for="ba">저자</label><input id="ba" placeholder="헤르만 헤세" value="${esc(pv.a || '')}"><div class="err" id="baE"></div>
-  <label for="btp">전체 쪽수 (꼭 적어 주세요)</label><input id="btp" type="number" min="1" max="9999" inputmode="numeric" placeholder="예: 320" required value="${esc(pv.tp || '')}"><div class="err" id="btpE"></div>
-  <div class="muted" style="margin-top:4px">책을 찾으면 표지, 제목, 저자, 쪽수가 한 번에 채워져요. 쪽수가 비어 있으면 책 뒤표지나 서점에서 확인해 직접 적어 주세요.</div>
+  <label for="btp">전체 쪽수 (꼭 적어 주세요)</label><input id="btp" type="number" min="1" max="9999" inputmode="numeric" placeholder="예: 320" required value="${esc(pv.tp || '')}"${pv.tpAuto ? ' readonly' : ''}><div class="err" id="btpE"></div>
+  <div class="muted" style="margin-top:4px">책을 찾으면 표지, 제목, 저자, 쪽수가 한 번에 채워져요. ${pv.tpAuto ? '찾은 쪽수는 고칠 수 없어요. 다르면 [다시 찾기]를 눌러 직접 적어 주세요.' : '쪽수가 비어 있으면 책 뒤표지나 서점에서 확인해 직접 적어 주세요.'}</div>
   <div class="foot" style="margin-top:14px"><button class="primary" data-act="addBook" style="width:100%">소파에 두기</button></div>`
     );
   }
@@ -189,7 +189,7 @@ function shelfPanel() {
     incomingGiftHtml() +
     `<div class="tabs"><button data-act="list" data-t="done" class="${!showDrop && !showLater ? 'on' : ''}">다 읽음 ${S.finished.length}</button><button data-act="list" data-t="drop" class="${showDrop ? 'on' : ''}">하차 ${S.dropped.length}</button><button data-act="list" data-t="later" class="${showLater ? 'on' : ''}">나중에 ${S.later.length}</button></div>
   ${showLater ? '<p class="muted">공유방에서 가져왔는데 아직 내 책장에 없는 책이에요. 이 책을 소파에 올리면 이 목록에서 빠지고, 공유방 기록은 그대로 따라와요.</p>' : ''}
-  ${list.length ? list.map((b) => `<button class="book" data-act="openBook" data-id="${b.id}" data-drop="${showDrop ? 1 : 0}"><div class="spine" style="background:${bookColor(b.title)}"></div><div class="grow"><div>『${esc(b.title)}』</div><div class="muted">${esc(b.author)}${b.rating ? ' · ' + '★'.repeat(b.rating) : ''}</div></div>${b.rooms && b.rooms.length ? '<span class="badge">공유방</span>' : ''}</button>`).join('') : '<p class="muted">아직 없어요.</p>'}`
+  ${list.length ? list.map((b) => `<button class="book" data-act="openBook" data-id="${b.id}" data-drop="${showDrop ? 1 : 0}"><div class="spine" style="background:${bookColor(b.title)}"></div><div class="grow"><div>『${esc(b.title)}』</div><div class="muted">${esc(b.author)}${b.rating ? ' · ' + '★'.repeat(b.rating) : ''}</div></div>${b.rooms && b.rooms.length ? '<span class="badge">공유방</span>' : ''}</button>`).join('') : '<p class="muted">아직 없어요.</p>' + (!showDrop && !showLater && !S.reading ? '<button class="primary" data-act="shelfToSofa" style="width:100%">읽을 책 올리기</button>' : '')}`
   );
 }
 function mirrorPanel() {

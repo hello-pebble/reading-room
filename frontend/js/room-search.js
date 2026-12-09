@@ -161,7 +161,7 @@ async function fillBookDetails(isbn) {
     const x = (await res.json())[0];
     if (!x || panelView.isbn !== isbn || panelOpen !== 'sofa') return; // 그 사이 다른 책을 골랐거나 창을 닫았다
     let changed = false;
-    if (!(+panelView.tp > 0) && x.totalPages) ((panelView.tp = x.totalPages), (changed = true));
+    if (!(+panelView.tp > 0) && x.totalPages) ((panelView.tp = x.totalPages), (panelView.tpAuto = true), (changed = true));
     if (!panelView.cover && x.coverUrl) ((panelView.cover = x.coverUrl), (changed = true));
     if (changed) renderPanel();
   } catch (e) {}

@@ -4073,6 +4073,8 @@ const sajuNow = (a, iso) =>
     };`);
 const SAJU_NOW = '2027-01-02T12:00:00+09:00';
 const BIRTH = '1999-05-17';
+// 시각(밀리초)처럼 긴 숫자 속의 1999·0517은 생년월일이 아니다
+const BIRTH_LEAK = /(?<!\d)(1999|0517|19990517|990517)(?!\d)|05-17|5월 ?17/;
 const sajuTrial = () => {
   const a = load();
   sajuNow(a, SAJU_NOW);
@@ -4166,7 +4168,9 @@ test('사주방: localStorage·서버 요청 본문·화면 글자에 1999-05-17
     a.doc.getElementById('toast').textContent,
     a.w.location.href,
   ].join('\n');
-  assert.doesNotMatch(everywhere, /1999|0517|05-17|5월 ?17/);
+  assert.doesNotMatch(everywhere, BIRTH_LEAK);
+  for (const leak of [BIRTH, '19990517', '"990517"', '5월 17일']) assert.match(leak, BIRTH_LEAK);
+  assert.doesNotMatch('1798851999000 · 41799905170', BIRTH_LEAK);
   fin(a);
 });
 
@@ -4531,7 +4535,7 @@ const toastText = (a) => a.doc.getElementById('toast').textContent;
 test('사주 처방전: 오행 다섯 가지 문장이 있고, 카드 글에 안내·주소가 있으며 단정하는 말이 없다', () => {
   const a = load();
   assert.deepEqual(JSON.parse(a.ev('JSON.stringify(Object.keys(SAJU_RX))')), SAJU_ELS);
-  const lines = JSON.parse(a.ev('JSON.stringify(rxLines("METAL"))')).join('\n');
+  const lines = Object.values(JSON.parse(a.ev('JSON.stringify(rxCardText("METAL"))'))).join('\n');
   assert.match(lines, /재미로 보는 운세/);
   assert.match(lines, /readingroom\.duckdns\.org/);
   assert.match(lines, /부족한 기운/);
@@ -4540,7 +4544,7 @@ test('사주 처방전: 오행 다섯 가지 문장이 있고, 카드 글에 안
     const rx = JSON.parse(a.ev(`JSON.stringify(SAJU_RX.${el})`));
     assert.ok(rx.line && rx.dose);
     assert.ok(rx.keywords.length >= 2);
-    const text = JSON.parse(a.ev(`JSON.stringify(rxLines('${el}'))`)).join('\n');
+    const text = Object.values(JSON.parse(a.ev(`JSON.stringify(rxCardText('${el}'))`))).join('\n');
     assert.ok(text.includes(rx.dose));
     for (const k of rx.keywords) assert.ok(text.includes(k));
     assert.doesNotMatch(text, /건강|치료|증상|질병|돈|재물|시험|합격|이별|점수|등급|[0-9]점/);
@@ -4561,7 +4565,7 @@ test('사주 처방전: 홈의 버튼은 생일 입력을 거쳐 카드를 보�
     assert.ok(panelText(a).includes(t), t);
   assert.equal(sajuPuts(srv).length, 1);
   assert.deepEqual(sajuPuts(srv)[0].body, { dayElement: r.day, lackingElement: r.lacking });
-  assert.doesNotMatch(a.doc.getElementById('panel').innerHTML, /1999|0517|05-17/);
+  assert.doesNotMatch(a.doc.getElementById('panel').innerHTML, BIRTH_LEAK);
   assert.ok(a.doc.querySelector('#panel').lastElementChild.classList.contains('foot'));
   a.click('#panel [data-act=sajuAgain]');
   sajuSubmit(a, '2000-01-01');
@@ -4583,7 +4587,8 @@ test('사주 처방전 이미지: 1080x1350, 카드 글에 생년월일·닉네�
   const drawn = got.texts.join('\n');
   assert.match(drawn, /재미로 보는 운세/);
   assert.match(drawn, /readingroom\.duckdns\.org/);
-  assert.doesNotMatch(drawn + got.downloads[0], /ZQXNICK|1999|0517|05-17|5월|오시/);
+  assert.doesNotMatch(drawn + got.downloads[0], /ZQXNICK|5월|오시/);
+  assert.doesNotMatch(drawn + got.downloads[0], BIRTH_LEAK);
   fin(a);
 });
 
@@ -4909,3 +4914,299 @@ test('사주 궁합: 계정이 바뀌면 앞 계정의 궁합이 남지 않고, 
   assert.ok(!panelText(a).includes(gave));
   fin(a);
 });
+
+// ---- 사주방: 응답이 없을 때·다시 그릴 때 (결정 #151) ----
+const never = 'new Promise(() => {})';
+const sleepMs = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const active = (a) => a.doc.activeElement;
+const press = (a, sel) => {
+  const el = a.doc.querySelector(sel);
+  if (!el) throw new Error('요소 없음: ' + sel);
+  el.focus();
+  el.click();
+};
+const onHeading = (a, title) => {
+  assert.equal(active(a).tagName, 'H2');
+  assert.equal(active(a).textContent, title);
+};
+
+test('사주방 책 찾기: 답이 없으면 시간이 지나 "지금은 찾지 못했어요", 늦은 답은 버리고 다시 시도할 수 있다', async () => {
+  const a = sajuTrial();
+  a.ev(`window.__wait = []; searchBooks = () => new Promise((ok) => window.__wait.push(ok)); SAJU_WAIT_MS = 30;`);
+  sajuYear(a);
+  sajuKeys(a)[0].click();
+  assert.match(panelText(a), /찾는 중/);
+  await sleepMs(80);
+  assert.match(panelText(a), /지금은 찾지 못했어요/);
+  a.ev(`__wait[0]({ items: [{ title: '너무 늦은 결과', author: '' }] })`);
+  await settle();
+  assert.doesNotMatch(panelText(a), /너무 늦은 결과/);
+  a.click('#panel .sj-fail [data-act=sajuKey]');
+  a.ev(`__wait[1]({ items: [{ title: '다시 찾은 책', author: '' }] })`);
+  await settle();
+  assert.match(panelText(a), /다시 찾은 책/);
+  fin(a);
+});
+
+test('사주 처방전 이미지: 내려받은 뒤에는 알려 주고, 잠깐 동안은 또 받지 않는다', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a);
+  sajuRxOpen(a);
+  await rxShareClick(a);
+  assert.match(toastText(a), /이미지를 저장했어요/);
+  await sleepMs(200);
+  await rxShareClick(a);
+  assert.equal(got.downloads.length, 1);
+  await sleepMs(1500);
+  await rxShareClick(a);
+  assert.equal(got.downloads.length, 2, '조금 뒤에는 다시 받을 수 있어요');
+  fin(a);
+});
+
+test('사주 처방전 이미지: 공유 창이 끝나지 않아도 얼마 뒤 다시 누를 수 있고, 저절로 내려받거나 알리지 않는다', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a, 'ok');
+  a.ev(`window.__shares = []; navigator.share = () => new Promise((ok, no) => window.__shares.push({ ok, no })); SAJU_SHARE_LOCK_MS = 300;`);
+  sajuRxOpen(a);
+  await rxShareClick(a);
+  await rxShareClick(a);
+  assert.equal(a.ev('__shares.length'), 1, '처음에는 연타를 막아요');
+  await sleepMs(300);
+  assert.equal(got.downloads.length, 0);
+  assert.equal(toastText(a), '');
+  await rxShareClick(a);
+  assert.equal(a.ev('__shares.length'), 2);
+  // 버려 둔 앞 공유가 뒤늦게 실패해도 새로 누른 것과 겹쳐 내려받지 않고, 새 실행의 잠금도 풀지 않는다
+  a.ev(`__shares[0].no(Object.assign(new Error('x'), { name: 'NotAllowedError' }))`);
+  await settle();
+  assert.equal(got.downloads.length, 0);
+  await rxShareClick(a);
+  assert.equal(a.ev('__shares.length'), 2);
+  // 앞 공유 창이 아직 열려 있다고 브라우저가 거절하면(InvalidStateError) 사용자가 누른 것은 내려받기로 돕는다
+  a.ev(`__shares[1].no(Object.assign(new Error('x'), { name: 'InvalidStateError' }))`);
+  await settle();
+  assert.equal(got.downloads.length, 1);
+  fin(a);
+});
+
+test('사주방 초점: 키워드를 누르고 다시 그려도 그 버튼에, 담아서 버튼이 없어지면 창 제목에 둔다', async () => {
+  const a = sajuTrial();
+  sajuStub(a);
+  sajuYear(a);
+  const q = sajuKeys(a)[1].dataset.q;
+  press(a, `#panel [data-act=sajuKey][data-q="${q}"]`);
+  assert.equal(active(a).dataset.q, q, '찾는 중');
+  await settle();
+  assert.equal(active(a).dataset.q, q, '결과를 그린 뒤');
+  press(a, '#panel [data-act=sajuAdd][data-i="0"]');
+  onHeading(a, '사주방');
+  a.ev('renderPanel()');
+  onHeading(a, '사주방');
+  fin(a);
+});
+
+test('사주방 초점: 창 밖에 있던 초점은 뒤에서 다시 그려도 가져오지 않고, 입력하던 칸은 그대로다', async () => {
+  const a = sajuTrial();
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  const date = a.doc.getElementById('sjDate');
+  date.value = BIRTH;
+  date.focus();
+  a.ev('renderPanel()');
+  assert.equal(active(a), date);
+  assert.equal(date.value, BIRTH);
+  a.click('#panel [data-act=sajuSubmit]');
+  a.doc.activeElement.blur();
+  a.ev('renderPanel()');
+  assert.equal(active(a), a.doc.body);
+  fin(a);
+});
+
+test('사주방 초점: 서버에 담은 뒤에도 창 안에 남는다', async () => {
+  const { a } = await sajuServer();
+  sajuStub(a);
+  sajuYear(a);
+  await settle();
+  await sajuSearch(a);
+  press(a, '#panel [data-act=sajuAdd][data-i="0"]');
+  await settle();
+  onHeading(a, '사주방');
+  fin(a);
+});
+
+test('사주 궁합 초점: 결과가 그려진 뒤에도 제목에, [친구 창으로]를 누르면 그 [궁합] 버튼에 둔다', async () => {
+  const { srv, a } = await sajuFr();
+  a.ev(`openFriends('list')`);
+  await settle();
+  const pid = srv.users.bob.publicId;
+  press(a, `#panel [data-act=frMatch][data-pid="${pid}"]`);
+  await settle();
+  onHeading(a, '친구 독서 궁합');
+  press(a, '#panel [data-act=frMatchBack]');
+  assert.equal(active(a).dataset.act, 'frMatch');
+  assert.equal(active(a).dataset.pid, pid);
+  fin(a);
+});
+
+test('사주 궁합: 기간이 지난 뒤 오류 화면의 [다시 시도]를 누르면 안내하고 친구 목록으로 나온다', async () => {
+  const { a, open } = await sajuUnsavedMatch();
+  open();
+  await settle();
+  await settle();
+  assert.ok(a.doc.querySelector('#panel .err'));
+  sajuNow(a, '2027-03-01T00:00:00+09:00');
+  press(a, '#panel .err + [data-act=frMatch]');
+  assert.match(toastText(a), /사주방 이벤트가 끝났어요/);
+  assert.equal(a.ev('!!panelView.match'), false);
+  assert.equal(a.doc.querySelector('#panel .err'), null);
+  assert.ok(sajuRow(a, '밥'));
+  onHeading(a, '친구');
+  fin(a);
+});
+
+// PUT /me/saju의 첫 요청만 답이 오지 않게 한다. 보낸 토큰과 본문을 돌려준다
+const sajuHangPut = (a) => {
+  const send = a.w.fetch;
+  const hung = [];
+  a.w.fetch = (url, init) => {
+    if (init.method === 'PUT' && url.endsWith('/me/saju') && !hung.length) {
+      hung.push({ auth: init.headers.Authorization, body: JSON.parse(init.body) });
+      return new Promise(() => {});
+    }
+    return send(url, init);
+  };
+  return hung;
+};
+
+test('사주방: 저장 답이 오지 않으면 시간이 지나 풀리고, 창을 다시 열면 또 보낸다', async () => {
+  const { a, srv } = await sajuServer();
+  a.ev('SAJU_WAIT_MS = 30');
+  sajuHangPut(a);
+  sajuYear(a);
+  await sleepMs(80);
+  assert.equal(a.ev('SJ.saving'), null);
+  assert.equal(a.ev('SJ.saved'), false);
+  a.ev('openSaju()');
+  await settle();
+  assert.equal(a.ev('SJ.saved'), true);
+  assert.ok(srv.users.alice.saju);
+  fin(a);
+});
+
+test('사주방: 답 없는 저장 중에 계정이 바뀌면 새 계정에는 새 계정의 결과만 보낸다', async () => {
+  const { a, srv } = await sajuServer();
+  const bob = srv.seed('bob', '밥');
+  a.ev('SAJU_WAIT_MS = 30');
+  const hung = sajuHangPut(a);
+  sajuYear(a);
+  a.ev(`sajuReset(); API.setToken('${bob}'); openSaju()`);
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, '2000-01-01', '6');
+  await sleepMs(80);
+  assert.deepEqual(srv.users.bob.saju, { dayElement: 'EARTH', lackingElement: 'METAL' });
+  assert.equal(srv.users.alice.saju, undefined);
+  assert.notEqual(hung[0].auth, 'Bearer ' + bob);
+  assert.equal(a.ev('SJ.saved'), true);
+  fin(a);
+});
+
+test('사주방 궁합: 저장 답이 오지 않으면 시간이 지나 오류와 [다시 시도]', async () => {
+  const { a, open } = await sajuUnsavedMatch();
+  a.ev('SAJU_WAIT_MS = 30');
+  sajuHangPut(a);
+  open();
+  await sleepMs(80);
+  assert.match(a.doc.querySelector('#panel .err').textContent, /저장하지 못했어요/);
+  fin(a);
+});
+
+test('사주 계산: 관계 다섯·채움 없음·시간 모름·월 경계(1/6, 12/7)·오늘 기준 기간', () => {
+  const a = load();
+  const j = (c) => JSON.parse(a.ev(`JSON.stringify(${c})`));
+  const match = (day) => j(`sajuMatch({day:'WOOD',lacking:'FIRE'},{day:'${day}',lacking:'FIRE'})`);
+  for (const [day, kind] of [['WOOD', 'SAME'], ['EARTH', 'I_RULE'], ['METAL', 'THEY_RULE'], ['WATER', 'THEY_GIVE']])
+    assert.deepEqual(match(day), { kind, fill: false }, day);
+  assert.deepEqual(j("sajuResult('2000-01-01',null)"), { day: 'EARTH', lacking: 'METAL' });
+  assert.deepEqual(j("sajuPillars('2027-01-05',null)").month, [6, 0]);
+  assert.deepEqual(j("sajuPillars('2027-01-06',null)").month, [7, 1]);
+  assert.deepEqual(j("sajuPillars('2027-12-06',null)").month, [7, 11]);
+  assert.deepEqual(j("sajuPillars('2027-12-07',null)").month, [8, 0]);
+  sajuNow(a, '2027-02-28T23:59:00+09:00');
+  assert.equal(a.ev('sajuOpen()'), true);
+  sajuNow(a, '2027-03-01T00:00:00+09:00');
+  assert.equal(a.ev('sajuOpen()'), false);
+  fin(a);
+});
+
+test('사주방 담기(서버): 저장에 실패하면 서버 문구를 알리고 책을 담지 않으며 다시 누를 수 있다', async () => {
+  const { a, srv } = await sajuServer();
+  sajuStub(a);
+  sajuYear(a);
+  await settle();
+  await sajuSearch(a);
+  srv.down = true;
+  a.click('#panel [data-act=sajuAdd][data-i="0"]');
+  await settle();
+  assert.match(toastText(a), /서버에 연결할 수 없어요/);
+  assert.equal(a.state().later.length, 0);
+  srv.down = false;
+  a.click('#panel [data-act=sajuAdd][data-i="0"]');
+  await settle();
+  assert.equal(a.state().later.length, 1);
+  fin(a);
+});
+
+test('사주 궁합: 다른 사람으로 바꾸거나 창을 닫은 뒤에 온 답은 버린다', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.alice.saju = SJ_MINE;
+  srv.users.bob.saju = SJ_BOB;
+  a.ev(`openFriends('list')`);
+  await settle();
+  const send = a.w.fetch;
+  let release;
+  const gate = new Promise((r) => (release = r));
+  a.w.fetch = async (url, init) => {
+    if (url.includes(srv.users.bob.publicId)) await gate;
+    return send(url, init);
+  };
+  a.click(`#panel [data-act=frMatch][data-pid="${srv.users.bob.publicId}"]`);
+  a.click('#panel [data-act=frMatchBack]');
+  await openMatch(a, srv.users.carol.publicId);
+  release();
+  await settle();
+  assert.match(panelText(a), /다람/);
+  assert.match(panelText(a), /아직 운세를 보지 않았어요/);
+  a.click('#panel [data-act=frMatchBack]');
+  let release2;
+  const gate2 = new Promise((r) => (release2 = r));
+  a.w.fetch = async (url, init) => (url.includes('/lookup') && (await gate2), send(url, init));
+  a.click(`#panel [data-act=frMatch][data-pid="${srv.users.bob.publicId}"]`);
+  a.click('#panel [data-act=close]');
+  release2();
+  await settle();
+  assert.equal(a.ev('panelOpen'), null);
+  assert.equal(a.doc.getElementById('panel').textContent, '');
+  fin(a);
+});
+
+test('사주 처방전 카드: 위에서 아래로 그리는 글과 한자', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a);
+  sajuRxOpen(a);
+  await rxShareClick(a);
+  const lacking = a.ev(`sajuResult('${BIRTH}', null).lacking`);
+  const rx = JSON.parse(a.ev(`JSON.stringify(SAJU_RX.${lacking})`));
+  const name = a.ev(`SAJU_EL_NAME.${lacking}`);
+  assert.deepEqual(got.texts, [
+    '책 처방전', '부족한 기운', name.at(-2), name, rx.line, '복용법', rx.dose, '추천 키워드',
+    rx.keywords.map((k) => '#' + k).join('  '), '재미로 보는 운세예요', 'readingroom.duckdns.org',
+  ].flatMap((t) => (t === rx.line || t === rx.dose ? wrap(t) : [t])));
+  fin(a);
+});
+// rxStub의 measureText(글자당 30)로 800을 넘으면 낱말 단위로 줄이 바뀐다
+const wrap = (text) =>
+  text.split(' ').reduce((lines, w) => {
+    const last = lines.at(-1);
+    if (last && (last + ' ' + w).length * 30 > 800) lines.push(w);
+    else lines[lines.length - 1] = last ? last + ' ' + w : w;
+    return lines;
+  }, ['']);

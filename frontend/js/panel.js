@@ -103,7 +103,9 @@ function renderPanel() {
   if (f === 'account') h = accountPanel();
   if (f === 'nickname') h = nicknamePanel();
   panel.classList.toggle('rcchat', h.includes('id="rcLog"'));
+  const mark = f === 'saju' || (f === 'friends' && panelView.match) ? sajuFocusMark() : null; // (saju-room.js)
   panel.innerHTML = h;
+  if (mark) sajuRefocus(mark);
   if (f.startsWith('room:')) rcAfter(f.slice(5));
   renderCampModal();
 }

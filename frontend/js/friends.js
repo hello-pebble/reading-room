@@ -159,12 +159,20 @@ function friendsPanel() {
       : '<p class="muted">보낸 요청이 없어요.</p>';
   else body = frAddHtml();
   if (FR.err && FR.list !== null) body = '<p class="muted">친구 목록을 새로 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>' + body;
-  if (body.includes('class="muted sj-badge"')) body = SAJU_NOTE + body;
+  if (frShown(tab).some((p) => sajuBadge(p))) body = SAJU_NOTE + body;
   return (
     head('친구') +
     `<div class="tabs">${tabs.map(([k, l]) => `<button data-act="frTab" data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` +
     body
   );
+}
+// 지금 탭에 줄로 보이는 사람 (운세 결과가 보이면 안내를 붙이는 데 쓴다). 최근 만난 사람 줄에는 결과가 없다
+function frShown(tab) {
+  if (FR.list === null && (FR.err || tab !== 'add')) return [];
+  if (tab === 'list') return panelView.del && FR.list.some((p) => p.publicId === panelView.del) ? [] : FR.list;
+  if (tab === 'received') return FR.received;
+  if (tab === 'sent') return FR.sent;
+  return [...(panelView.results || []), panelView.found];
 }
 function frListHtml() {
   const del = panelView.del && FR.list.find((p) => p.publicId === panelView.del);
@@ -277,8 +285,10 @@ function friendAction(act, b) {
   else if (act === 'frCopy') frCopy();
   else if (act === 'frMatch') openSajuMatch(pid);
   else if (act === 'frMatchBack') {
+    const from = panelView.match && panelView.match.pid;
     delete panelView.match;
     renderPanel();
+    sajuRefocus({ act: 'frMatch', pid: from });
   }
   else if (act === 'frFind') frFind();
   else if (act === 'frAsk')

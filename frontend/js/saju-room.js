@@ -55,6 +55,30 @@ const SAJU_MATCH = {
   fill: '서로 채워 주는 사이',
 };
 
+// 사주방에서 기다리는 서버 답(책 찾기·결과 저장)의 시간 한도. 지나면 실패로 보고 다시 할 수 있게 한다
+let SAJU_WAIT_MS = 10000;
+function sajuWithin(promise) {
+  let timer;
+  const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error('응답 없음')), SAJU_WAIT_MS)));
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+// 사주방 창과 궁합 화면은 다시 그리면 누르던 버튼이 사라진다. 초점이 창 안에 있었을 때만(renderPanel)
+// 같은 버튼으로, 없어졌으면 창 제목으로 되돌린다. 창 밖의 초점은 건드리지 않는다
+function sajuFocusMark() {
+  const a = document.activeElement;
+  return a && a !== panel && panel.contains(a) ? { ...a.dataset } : null;
+}
+function sajuRefocus(mark) {
+  const same =
+    mark.act &&
+    [...panel.querySelectorAll('[data-act]')].find((b) =>
+      ['act', 'q', 'i', 'pid', 'to'].every((k) => b.dataset[k] === mark[k]),
+    );
+  if (same) same.focus({ preventScroll: true });
+  else focusPanel();
+}
+
 // 서버가 준 결과는 바깥 값이다: 아는 오행 코드 두 개일 때만 {day, lacking}으로 바꿔 쓴다
 const sajuCodes = (s) =>
   s && SAJU_EL.includes(s.dayElement) && SAJU_EL.includes(s.lackingElement)
@@ -73,7 +97,11 @@ async function openSajuMatch(pid) {
   if (!API.enabled || !pid) return;
   if (!sajuOpen()) {
     toast('사주방 이벤트가 끝났어요');
-    return renderPanel();
+    if (!panelView.match) return renderPanel();
+    // 궁합 화면의 [다시 시도]: 같은 오류를 다시 그리지 않고 친구 창으로 나간다
+    delete panelView.match;
+    renderPanel();
+    return focusPanel();
   }
   const match = (panelView.match = { pid });
   renderPanel();
@@ -172,7 +200,7 @@ async function sajuSend() {
     birth = SJ.birth;
     const r = sajuResult(birth.ymd, birth.hour);
     try {
-      await API.put('/me/saju', { dayElement: r.day, lackingElement: r.lacking });
+      await sajuWithin(API.put('/me/saju', { dayElement: r.day, lackingElement: r.lacking }));
       if (SJ.birth === birth) SJ.saved = true;
     } catch (e) {}
   } while (sajuUnsaved() && SJ.birth !== birth); // 보내는 동안 다시 넣은 값
@@ -249,7 +277,7 @@ async function sajuSearch(q) {
   renderPanel();
   let items = [];
   try {
-    const r = await searchBooks(q);
+    const r = await sajuWithin(searchBooks(q));
     items = (r.items || []).map(sajuBook).filter((b) => b.title);
   } catch (e) {}
   if (SJ.find !== find) return; // 그 사이 다른 키워드를 눌렀거나 지워졌다

@@ -83,12 +83,17 @@ class SajuTest extends ApiTestBase {
         save(a, "WOOD", "FIRE").andExpect(status().isOk());
         expectSaju(mvc.perform(GET(a, "/me/saju")), "$.saju", "WOOD", "FIRE");
         expectSaju(mvc.perform(GET(b, "/friends/lookup?publicId=" + publicId(a))), "$.saju", "WOOD", "FIRE");
+        mvc.perform(POST(b, "/friends/requests", Map.of("publicId", publicId(a)))).andExpect(status().isCreated());
+        mvc.perform(POST(a, "/friends/requests/" + publicId(b) + "/accept", Map.of())).andExpect(status().isOk());
+        expectSaju(mvc.perform(GET(b, "/friends")), "$.friends[0].saju", "WOOD", "FIRE");
 
         clock.set("2027-02-28T15:00:00Z");   // 3월 1일 00:00
         save(a, "METAL", "WATER").andExpect(status().isGone()).andExpect(jsonPath("$.error").value("SAJU_CLOSED"));
         mvc.perform(GET(a, "/me/saju")).andExpect(status().isOk()).andExpect(jsonPath("$.saju").value(nullValue()));
         mvc.perform(GET(b, "/friends/lookup?publicId=" + publicId(a))).andExpect(status().isOk()).andExpect(jsonPath("$.saju").value(nullValue()));
         mvc.perform(GET(b, "/friends/search?nickname=alice")).andExpect(jsonPath("$[0].saju").value(nullValue()));
+        mvc.perform(GET(b, "/friends")).andExpect(status().isOk()).andExpect(jsonPath("$.friends[0].publicId").value(publicId(a)))
+                .andExpect(jsonPath("$.friends[0].saju").value(nullValue()));
     }
 
     @Test

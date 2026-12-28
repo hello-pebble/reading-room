@@ -1,0 +1,27 @@
+/* 사주방 창 (결정 #151) */
+.sj-note {
+  margin: 0 0 8px;
+}
+.sj-menu {
+  display: block;
+  width: 100%;
+  padding: 14px 16px;
+  margin: 8px 0;
+  background: #fff;
+  border-radius: 12px;
+}
+.sj-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sj-keys span {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+#sjErr {
+  color: var(--danger);
+  min-height: 1.3em;
+}

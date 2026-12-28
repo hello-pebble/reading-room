@@ -94,6 +94,7 @@ function renderPanel() {
   if (f === 'window') h = windowPanel();
   if (f === 'neighborShelf') h = neighborShelfPanel();
   if (f === 'friends') h = friendsPanel();
+  if (f === 'saju') h = sajuPanel();
   if (f === 'rules') h = plazaRulesPanel();
   if (f === 'login') h = loginPanel();
   if (f === 'guestFail') h = guestFailPanel();
@@ -127,6 +128,7 @@ const onPanelClick = (e) => {
     accountAction(act) ||
     neighborAction(act, b) ||
     friendAction(act, b) ||
+    sajuAction(act, b) ||
     roomAction(act, b) ||
     villageAction(act, b) ||
     sharedRoomAction(act, b)

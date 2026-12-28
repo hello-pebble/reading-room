@@ -4062,3 +4062,206 @@ test('사주 계산: 간지·오행·관계·기간', () => {
   assert.equal(a.ev("sajuOpen('2027-03-01')"), false);
   fin(a);
 });
+
+// ---- 사주방 (결정 #151) ----
+// 이벤트 기간이 지난 뒤에 돌려도 같도록 페이지의 시계를 기간 안으로 고정한다
+const sajuNow = (a, iso) =>
+  a.ev(`window.__RealDate = window.__RealDate || Date;
+    Date = class extends __RealDate {
+      constructor(...x) { x.length ? super(...x) : super(${Date.parse(iso)}); }
+      static now() { return ${Date.parse(iso)}; }
+    };`);
+const SAJU_NOW = '2027-01-02T12:00:00+09:00';
+const BIRTH = '1999-05-17';
+const sajuTrial = () => {
+  const a = load();
+  sajuNow(a, SAJU_NOW);
+  a.ev('openSaju()');
+  return a;
+};
+const sajuServer = async () => {
+  const srv = fakeServer();
+  const token = srv.seed('alice', '나무');
+  const a = load({ dev: true, api: srv, local: { [TOKEN]: token } });
+  await settle();
+  sajuNow(a, SAJU_NOW);
+  a.ev('openSaju()');
+  return { a, srv };
+};
+const sajuSubmit = (a, date, hour = '') => {
+  a.doc.getElementById('sjDate').value = date;
+  a.doc.getElementById('sjHour').value = hour;
+  a.click('#panel [data-act=sajuSubmit]');
+};
+const sajuPuts = (srv) => calls(srv, 'PUT', /^\/me\/saju$/);
+
+test('사주방: 생일 없이 운세를 누르면 입력 화면, 넣으면 결과와 "재미로 보는 운세예요"', () => {
+  const a = sajuTrial();
+  assert.equal(a.ev('panelOpen'), 'saju');
+  assert.match(panelText(a), /재미로 보는 운세예요/);
+  assert.deepEqual(
+    [...a.doc.querySelectorAll('#panel [data-act=sajuGo]')].map((b) => b.dataset.to),
+    ['year'],
+    '아직 없는 화면의 버튼은 두지 않아요',
+  );
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  const date = a.doc.getElementById('sjDate');
+  assert.equal(date.type, 'date');
+  assert.equal(date.min, '1900-01-01');
+  assert.equal(date.max, '2027-01-02');
+  assert.equal(a.doc.getElementById('sjHour').value, '', '태어난 시간은 모름이 기본');
+  assert.equal(a.doc.querySelectorAll('#sjHour option').length, 13);
+  assert.match(panelText(a), /생년월일은 저장하지 않아요\. 음력 생일은 양력으로 바꿔 넣어 주세요\./);
+  assert.doesNotMatch(panelText(a), /모두에게 보여요/, '체험판에는 공개가 없어요');
+  sajuSubmit(a, BIRTH);
+  assert.equal(a.ev('SJ.screen'), 'year');
+  assert.match(panelText(a), /재미로 보는 운세예요/);
+  const rel = a.ev(`sajuRelation(sajuResult('${BIRTH}', null).day)`);
+  const want = JSON.parse(a.ev(`JSON.stringify(SAJU_YEAR.${rel})`));
+  assert.ok(panelText(a).includes(want.summary));
+  assert.ok(panelText(a).includes(want.genre));
+  for (const k of want.keywords) assert.ok(panelText(a).includes(k));
+  a.click('#panel [data-act=sajuHome]');
+  assert.equal(a.ev('SJ.screen'), 'home');
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  assert.equal(a.ev('SJ.screen'), 'year', '같은 화면을 열어 둔 동안은 다시 묻지 않아요');
+  a.click('#panel [data-act=sajuAgain]');
+  assert.equal(a.doc.getElementById('sjDate').value, '', '다시 넣을 때 칸은 비어 있어요');
+  assert.equal(a.doc.getElementById('sjHour').value, '');
+  fin(a);
+});
+
+test('사주방: 관계 다섯 가지 문장이 모두 있고 단정하는 말·점수가 없다', () => {
+  const a = load();
+  const year = JSON.parse(a.ev('JSON.stringify(SAJU_YEAR)'));
+  assert.deepEqual(Object.keys(year), ['PEER', 'OUTPUT', 'WEALTH', 'OFFICER', 'RESOURCE']);
+  for (const v of Object.values(year)) {
+    assert.ok(v.summary && v.genre);
+    assert.equal(v.keywords.length, 3);
+    assert.doesNotMatch(v.summary + v.genre + v.keywords.join(), /건강|돈|재물|시험|합격|이별|점수|등급|[0-9]점/);
+  }
+  fin(a);
+});
+
+test('사주방: localStorage·서버 요청 본문·화면 글자에 1999-05-17이 없다', async () => {
+  const { a, srv } = await sajuServer();
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  assert.match(panelText(a), /결과는 2월 28일까지 모두에게 보여요\. 생년월일은 보이지 않아요\./);
+  sajuSubmit(a, BIRTH, '6');
+  await settle();
+  assert.equal(a.ev('SJ.screen'), 'year');
+  const puts = sajuPuts(srv);
+  assert.equal(puts.length, 1);
+  assert.deepEqual(Object.keys(puts[0].body), ['dayElement', 'lackingElement']);
+  const r = JSON.parse(a.ev(`JSON.stringify(sajuResult('${BIRTH}', 6))`));
+  assert.deepEqual(puts[0].body, { dayElement: r.day, lackingElement: r.lacking });
+  const everywhere = [
+    JSON.stringify({ ...a.w.localStorage }),
+    a.ev('JSON.stringify(S)'),
+    JSON.stringify(srv.calls),
+    a.doc.getElementById('panel').innerHTML,
+    a.doc.getElementById('toast').textContent,
+    a.w.location.href,
+  ].join('\n');
+  assert.doesNotMatch(everywhere, /1999|0517|05-17|5월 ?17/);
+  fin(a);
+});
+
+test('사주방: 빈 값·2027-02-30·미래·1899-12-31은 안내만', async () => {
+  const { a, srv } = await sajuServer();
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  for (const bad of ['', '2027-02-30', '2027-01-03', '1899-12-31']) {
+    sajuSubmit(a, bad);
+    await settle();
+    assert.equal(a.ev('SJ.screen'), 'input', bad);
+    assert.equal(a.ev('SJ.birth'), null, bad);
+    assert.match(a.doc.getElementById('sjErr').textContent, /생년월일/, bad);
+  }
+  assert.equal(sajuPuts(srv).length, 0);
+  // 날짜 칸이 걸러 주지 않는 브라우저에서도 없는 날짜는 받지 않는다
+  assert.deepEqual(
+    JSON.parse(a.ev("JSON.stringify(['2025-02-30','2025-13-01','abc','1900-01-01','2027-01-02'].map(sajuDateOk))")),
+    [false, false, false, true, true],
+  );
+  fin(a);
+});
+
+test('사주방: 저장 실패 시 결과는 보이고 다시 열면 PUT을 다시 보낸다', async () => {
+  const { a, srv } = await sajuServer();
+  srv.sajuDown = true;
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, BIRTH);
+  await settle();
+  assert.equal(a.ev('SJ.screen'), 'year');
+  assert.equal(a.ev('SJ.saved'), false);
+  assert.equal(sajuPuts(srv).length, 1);
+  srv.sajuDown = false;
+  a.click('#panel [data-act=close]');
+  a.ev('openSaju()');
+  await settle();
+  assert.equal(sajuPuts(srv).length, 2);
+  assert.equal(a.ev('SJ.saved'), true);
+  assert.ok(srv.users.alice.saju);
+  a.ev('openSaju()');
+  await settle();
+  assert.equal(sajuPuts(srv).length, 2, '저장한 뒤에는 다시 보내지 않아요');
+  fin(a);
+});
+
+test('사주방: 저장 중에 생일을 바꾸면 새 결과가 마지막에 저장된다', async () => {
+  const { a, srv } = await sajuServer();
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, BIRTH);
+  a.click('#panel [data-act=sajuAgain]');
+  sajuSubmit(a, '2000-01-01', '6');
+  await settle();
+  await settle();
+  assert.deepEqual(srv.users.alice.saju, { dayElement: 'EARTH', lackingElement: 'METAL' });
+  assert.equal(a.ev('SJ.saved'), true);
+  fin(a);
+});
+
+test('사주방: sajuReset·로그아웃 뒤에는 다시 입력 화면', async () => {
+  const { a } = await sajuServer();
+  const enter = () => {
+    a.ev('openSaju()');
+    a.click('#panel [data-act=sajuGo][data-to=year]');
+  };
+  enter();
+  sajuSubmit(a, BIRTH);
+  a.ev('sajuReset()');
+  assert.equal(a.ev('SJ.birth'), null);
+  assert.equal(a.ev('SJ.screen'), 'home', '열려 있던 결과 화면도 닫혀요');
+  assert.equal(a.doc.querySelector('#panel [data-act=sajuAgain]'), null);
+  enter();
+  assert.equal(a.ev('SJ.screen'), 'input');
+  sajuSubmit(a, BIRTH);
+  await settle();
+  a.click('#logoutBtn');
+  assert.equal(a.ev('SJ.birth'), null, '로그아웃하면 바로 지워요');
+  await settle();
+  // 계정이 바뀌는 길(로그인·복구 코드·게스트 재시작)은 모두 afterSignIn을 지난다
+  a.ev("SJ.birth={ymd:'1999-05-17',hour:null};SJ.saved=true;afterSignIn()");
+  assert.equal(a.ev('SJ.birth'), null);
+  assert.equal(a.ev('SJ.saved'), false);
+  await settle();
+  fin(a);
+});
+
+test('사주방: 기간이 지나면 openSaju가 열지 않고, 켜 둔 화면의 버튼도 결과를 만들지 않는다', async () => {
+  const { a, srv } = await sajuServer();
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuNow(a, '2027-02-28T23:59:00+09:00');
+  a.ev('closePanel();openSaju()');
+  assert.equal(a.ev('panelOpen'), 'saju', '2월 28일까지는 열려요');
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuNow(a, '2027-03-01T00:00:00+09:00');
+  sajuSubmit(a, BIRTH);
+  await settle();
+  assert.equal(a.ev('panelOpen'), null);
+  assert.equal(a.ev('SJ.birth'), null);
+  assert.equal(sajuPuts(srv).length, 0);
+  a.ev('openSaju()');
+  assert.equal(a.ev('panelOpen'), null);
+  fin(a);
+});

@@ -15,11 +15,28 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.sj-keys span {
-  border: 1px solid var(--line);
-  background: var(--card);
+.sj-keys button {
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 6px 14px;
+}
+.sj-keys button.on {
+  border-color: var(--ink);
+  font-weight: 700;
+}
+.sj-book {
+  display: flex;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.sj-book img {
+  width: 48px;
+  height: 68px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.sj-book p {
+  margin: 2px 0 6px;
 }
 #sjErr {
   color: var(--danger);

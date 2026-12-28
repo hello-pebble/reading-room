@@ -4291,3 +4291,152 @@ test('사주방: 로그인이 만료되면 다시 로그인하기 전에 생년�
   assert.equal(a.ev('SJ.saved'), false);
   fin(a);
 });
+
+// ---- 사주방 키워드 책 찾기 (결정 #151) ----
+const SAJU_HITS = [
+  { title: '우정의 책', author: '김벗', pages: 200, isbn: '9788954439497', cover: 'https://img.test/a.jpg' },
+  { title: '<img src=x onerror=alert(1)>', author: '<b>저자</b>', pages: 0, isbn: '', cover: '"><script>x</script>' },
+];
+// 페이지의 searchBooks를 바꿔 끼운다. window.__q에 찾은 말이 쌓이고, window.__res를 바꾸면 결과가 바뀐다
+const sajuStub = (a, res = { items: SAJU_HITS }) =>
+  a.ev(`window.__q = []; window.__res = ${JSON.stringify(res)};
+    searchBooks = async (q) => { window.__q.push(q); return window.__res; };`);
+const sajuKeys = (a) => [...a.doc.querySelectorAll('#panel [data-act=sajuKey]')];
+const sajuYear = (a) => {
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, BIRTH);
+};
+const sajuSearch = async (a, i = 0) => {
+  const k = sajuKeys(a)[i];
+  k.click();
+  await settle();
+  return k.dataset.q;
+};
+
+test('사주방 책 찾기: 키워드를 누르면 결과를 보이고, 다시 그려도 남고 다시 찾지 않는다', async () => {
+  const a = sajuTrial();
+  sajuStub(a);
+  sajuYear(a);
+  assert.equal(sajuKeys(a).length, 3);
+  const q = await sajuSearch(a);
+  assert.deepEqual(JSON.parse(a.ev('JSON.stringify(__q)')), [q]);
+  assert.match(panelText(a), /우정의 책/);
+  assert.match(panelText(a), /김벗/);
+  // 검색 결과의 글자는 태그가 되지 않는다
+  assert.match(panelText(a), /<img src=x onerror=alert\(1\)>/);
+  assert.equal(a.doc.querySelector('#panel img[src=x]'), null);
+  assert.equal(a.doc.querySelector('#panel script'), null);
+  a.ev('renderPanel()');
+  a.click(`#panel [data-act=sajuKey][data-q="${q}"]`); // 같은 키워드를 또 눌러도
+  await settle();
+  assert.match(panelText(a), /우정의 책/);
+  assert.equal(a.ev('__q.length'), 1);
+  assert.equal(a.doc.querySelector('#panel').lastElementChild.className, 'foot');
+  fin(a);
+});
+
+test('사주방 책 찾기: 늦게 온 앞 키워드 결과는 버리고, 생일을 다시 넣거나 reset하면 결과를 지운다', async () => {
+  const a = sajuTrial();
+  a.ev(`window.__wait = {}; searchBooks = (q) => new Promise((ok) => (window.__wait[q] = ok));`);
+  sajuYear(a);
+  const [k1, k2] = sajuKeys(a).map((b) => b.dataset.q);
+  a.click(`#panel [data-act=sajuKey][data-q="${k1}"]`);
+  assert.match(panelText(a), /찾는 중/);
+  a.click(`#panel [data-act=sajuKey][data-q="${k2}"]`);
+  a.ev(`__wait['${k2}']({ items: [{ title: '나중에 누른 결과', author: '' }] })`);
+  a.ev(`__wait['${k1}']({ items: [{ title: '먼저 누른 결과', author: '' }] })`);
+  await settle();
+  assert.match(panelText(a), /나중에 누른 결과/);
+  assert.doesNotMatch(panelText(a), /먼저 누른 결과/);
+  a.click('#panel [data-act=sajuAgain]');
+  sajuSubmit(a, BIRTH);
+  assert.doesNotMatch(panelText(a), /나중에 누른 결과/);
+  a.ev('sajuReset()');
+  assert.equal(a.ev('SJ.find'), null);
+  fin(a);
+});
+
+test('사주방 책 찾기: 실패·빈 결과는 "지금은 찾지 못했어요"와 다시 시도', async () => {
+  const a = sajuTrial();
+  sajuStub(a, { err: '책 정보를 가져오지 못했어요. 아래에 직접 적어 주세요' });
+  sajuYear(a);
+  await sajuSearch(a);
+  const retry = () => a.doc.querySelector('#panel .sj-fail [data-act=sajuKey]');
+  assert.match(panelText(a), /지금은 찾지 못했어요/);
+  assert.doesNotMatch(panelText(a), /직접 적어/);
+  a.ev('__res = { items: [] }');
+  retry().click();
+  await settle();
+  assert.match(panelText(a), /지금은 찾지 못했어요/);
+  a.ev('searchBooks = async () => { throw new Error("boom") }');
+  retry().click();
+  await settle();
+  assert.match(panelText(a), /지금은 찾지 못했어요/);
+  a.ev('searchBooks = async () => ({ items: [{ title: "다시 찾은 책", author: "" }] })');
+  retry().click();
+  await settle();
+  assert.match(panelText(a), /다시 찾은 책/);
+  assert.equal(retry(), null);
+  fin(a);
+});
+
+test('사주방 담기(체험판): 연타해도 나중에 읽을 책은 1권, 가진 책은 "이미 내 책에 있어요"', async () => {
+  const a = sajuTrial();
+  sajuStub(a);
+  sajuYear(a);
+  await sajuSearch(a);
+  const before = a.state().later.length;
+  const add = a.doc.querySelector('#panel [data-act=sajuAdd][data-i="0"]');
+  assert.equal(add.textContent, '책장에 담기');
+  add.click();
+  a.ev(`sajuAction('sajuAdd', { dataset: { i: '0' } })`);
+  assert.equal(a.state().later.length, before + 1);
+  const got = a.state().later.at(-1);
+  assert.equal(got.title, '우정의 책');
+  assert.equal(got.isbn, '9788954439497');
+  assert.equal(got.cover, 'https://img.test/a.jpg');
+  assert.equal(a.doc.querySelector('#panel [data-act=sajuAdd][data-i="0"]'), null);
+  assert.match(panelText(a), /이미 내 책에 있어요/);
+  fin(a);
+});
+
+test('사주방 담기(서버): POST /books status LATER는 한 번, 서버가 안 받는 ISBN·표지는 보내지 않는다', async () => {
+  const { a, srv } = await sajuServer();
+  sajuStub(a, { items: [SAJU_HITS[0], { title: '번호 없는 책', author: '', isbn: 'OCLC123', cover: 'data:x' }] });
+  sajuYear(a);
+  await settle();
+  await sajuSearch(a);
+  const add = a.doc.querySelector('#panel [data-act=sajuAdd][data-i="0"]');
+  add.click();
+  add.click();
+  a.ev(`sajuAction('sajuAdd', { dataset: { i: '0' } })`);
+  await settle();
+  const posts = () => calls(srv, 'POST', /^\/books$/);
+  assert.equal(posts().length, 1);
+  assert.deepEqual(posts()[0].body, {
+    title: '우정의 책',
+    author: '김벗',
+    isbn: '9788954439497',
+    coverUrl: 'https://img.test/a.jpg',
+    status: 'LATER',
+  });
+  assert.equal(a.state().later.length, 1);
+  assert.match(panelText(a), /이미 내 책에 있어요/);
+  a.click('#panel [data-act=sajuAdd][data-i="1"]');
+  await settle();
+  assert.deepEqual(posts()[1].body, { title: '번호 없는 책', status: 'LATER' });
+  fin(a);
+});
+
+test('사주방 담기: 기간이 지나면 키워드·담기 버튼은 아무것도 하지 않고 창을 닫는다', async () => {
+  const a = sajuTrial();
+  sajuStub(a);
+  sajuYear(a);
+  await sajuSearch(a);
+  const before = a.state().later.length;
+  sajuNow(a, '2027-03-01T00:00:00+09:00');
+  a.click('#panel [data-act=sajuAdd][data-i="0"]');
+  assert.equal(a.ev('panelOpen'), null);
+  assert.equal(a.state().later.length, before);
+  fin(a);
+});

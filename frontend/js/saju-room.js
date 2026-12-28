@@ -1,7 +1,8 @@
-// 사주방 창 (결정 #151): 홈 · 생년월일 입력 · 2027 독서 신년 운세. 계산은 saju.js가 한다.
+// 사주방 창 (결정 #151): 홈 · 생년월일 입력 · 2027 독서 신년 운세 · 키워드 책 찾기. 계산은 saju.js가 한다.
 // 생년월일·태어난 시간은 SJ.birth(메모리)에만 둔다. S, localStorage, 서버 요청, 주소, 로그, 화면 글자에 넣지 않는다.
 // 서버 연결 모드에서는 일간 오행·부족한 오행 두 코드만 보낸다. 저장에 실패하면 창이나 결과를 다시 열 때 또 보낸다.
-const SJ = { screen: 'home', next: null, birth: null, saved: false, saving: false };
+// find: 키워드 책 찾기 {q, items(찾는 중이면 null)}. 창을 다시 그려도 결과가 남고 다시 찾지 않게 여기에 둔다
+const SJ = { screen: 'home', next: null, birth: null, saved: false, saving: false, find: null };
 const SAJU_NOTE = '<p class="muted sj-note">재미로 보는 운세예요</p>';
 const SAJU_HOURS = ['자시', '축시', '인시', '묘시', '진시', '사시', '오시', '미시', '신시', '유시', '술시', '해시'];
 // 올해의 기운: 내 일간 오행과 2027년 천간 丁(화)의 관계별 문장 (sajuRelation)
@@ -66,6 +67,7 @@ function sajuReset() {
   SJ.next = null;
   SJ.birth = null;
   SJ.saved = false;
+  SJ.find = null;
   if (panelOpen === 'saju') renderPanel();
 }
 
@@ -110,13 +112,73 @@ function sajuInputHtml() {
     `<div class="foot">${sajuHomeBtn}<button class="primary grow" data-act="sajuSubmit">운세 보기</button></div>`
   );
 }
+function sajuKeyBtn(k) {
+  const on = !!SJ.find && SJ.find.q === k;
+  return `<button data-act="sajuKey" data-q="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${k}</button>`;
+}
+// 검색 결과는 바깥에서 온 글자라 모두 esc로 그린다
+function sajuFindHtml() {
+  const f = SJ.find;
+  if (!f) return '';
+  if (!f.items) return '<p class="muted" role="status">찾는 중…</p>';
+  if (!f.items.length)
+    return `<div class="card sj-fail"><p role="status">지금은 찾지 못했어요</p><button data-act="sajuKey" data-q="${f.q}">다시 시도</button></div>`;
+  return f.items
+    .map((b, i) => {
+      const action = ownsBook(b)
+        ? '<p class="muted">이미 내 책에 있어요</p>'
+        : `<button data-act="sajuAdd" data-i="${i}">책장에 담기</button>`;
+      const cover = b.cover ? `<img src="${esc(b.cover)}" alt="">` : '';
+      return `<div class="card sj-book">${cover}<div><b>${esc(b.title)}</b><p class="muted">${esc(b.author)}</p>${action}</div></div>`;
+    })
+    .join('');
+}
+// 서버가 받는 모양만 남긴다: 제목·저자 200자, ISBN 10·13자리, 표지는 http(s) 주소 (BookService.create)
+function sajuBook(x) {
+  const isbn = String(x.isbn || '').replace(/[-\s]/g, '');
+  return {
+    title: String(x.title || '')
+      .trim()
+      .slice(0, 200),
+    author: String(x.author || '').slice(0, 200),
+    isbn: /^(\d{9}[\dXx]|\d{13})$/.test(isbn) ? isbn : '',
+    cover: /^https?:\/\/\S+$/i.test(x.cover || '') && x.cover.length <= 1000 ? x.cover : '',
+  };
+}
+async function sajuSearch(q) {
+  if (SJ.find && SJ.find.q === q && (!SJ.find.items || SJ.find.items.length)) return; // 찾는 중이거나 이미 찾았다
+  const find = (SJ.find = { q, items: null });
+  renderPanel();
+  let items = [];
+  try {
+    const r = await searchBooks(q);
+    items = (r.items || []).map(sajuBook).filter((b) => b.title);
+  } catch (e) {}
+  if (SJ.find !== find) return; // 그 사이 다른 키워드를 눌렀거나 지워졌다
+  find.items = items;
+  if (panelOpen === 'saju') renderPanel();
+}
+function sajuAdd(i) {
+  const book = SJ.find && SJ.find.items && SJ.find.items[i];
+  if (!book || ownsBook(book)) return;
+  if (API.enabled) {
+    serverAddLaterBook(book); // 연타는 books.js가 막는다
+    return;
+  }
+  S.later.push({ id: Date.now(), ...book, addedAt: ymd(), notes: [], rooms: [] });
+  save();
+  render();
+  renderPanel();
+  toast('『' + book.title + '』' + eulReul(book.title) + ' "나중에 읽을 책"에 담았어요');
+}
 function sajuYearHtml() {
   const y = SAJU_YEAR[sajuRelation(sajuResult(SJ.birth.ymd, SJ.birth.hour).day)];
   return (
     SAJU_NOTE +
     `<div class="card"><b>올해의 기운</b><p>${y.summary}</p></div>
    <div class="card"><b>어울리는 장르</b><p>${y.genre}</p></div>
-   <div class="card"><b>키워드</b><p class="sj-keys">${y.keywords.map((k) => `<span>${k}</span>`).join('')}</p></div>` +
+   <div class="card"><b>키워드</b><p class="muted">누르면 책을 찾아 드려요</p><p class="sj-keys">${y.keywords.map(sajuKeyBtn).join('')}</p></div>` +
+    sajuFindHtml() +
     `<div class="foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
   );
 }
@@ -143,11 +205,12 @@ function sajuSubmit() {
   }
   SJ.birth = { ymd: ymdValue, hour: hour === '' ? null : Number(hour) };
   SJ.saved = false;
+  SJ.find = null; // 생일이 바뀌면 키워드도 바뀔 수 있다
   sajuShow(SJ.next || 'year');
   sajuSave();
 }
 function sajuAction(act, el) {
-  if (!['sajuGo', 'sajuSubmit', 'sajuHome', 'sajuAgain'].includes(act)) return false;
+  if (!['sajuGo', 'sajuSubmit', 'sajuHome', 'sajuAgain', 'sajuKey', 'sajuAdd'].includes(act)) return false;
   // 창을 켜 둔 채 마지막 날이 지난 경우
   if (!sajuOpen()) {
     closePanel();
@@ -158,6 +221,8 @@ function sajuAction(act, el) {
     sajuSave();
   } else if (act === 'sajuSubmit') sajuSubmit();
   else if (act === 'sajuHome') sajuShow('home');
+  else if (act === 'sajuKey') sajuSearch(el.dataset.q);
+  else if (act === 'sajuAdd') sajuAdd(+el.dataset.i);
   else {
     SJ.next = SJ.screen === 'home' ? 'year' : SJ.screen;
     sajuShow('input');

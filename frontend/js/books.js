@@ -67,12 +67,20 @@ async function serverLaterToSofa(lb) {
   }
 }
 
-// 공유방의 책을 "나중에 읽을 책"에 담는다. 서버가 같은 ISBN이면 이미 담긴 책을 돌려준다
-async function serverAddLater(n) {
-  if (BOOK_BUSY.later) return;
-  BOOK_BUSY.later = true;
+// 책 한 권을 "나중에 읽을 책"에 담는다(공유방 기록·사주방 검색 결과). 서버가 같은 ISBN이면 이미 담긴 책을 돌려준다.
+// 같은 책을 담는 중에 또 누르면 무시한다 (광클, 결정 #118)
+async function serverAddLaterBook({ title, author, isbn, cover }) {
+  const key = 'later:' + (isbn || title);
+  if (BOOK_BUSY[key]) return;
+  BOOK_BUSY[key] = true;
   try {
-    const b = await API.post('/books', { title: roomBook(n), author: n.author || undefined, isbn: n.isbn || undefined, coverUrl: n.cover || undefined, status: 'LATER' });
+    const b = await API.post('/books', {
+      title,
+      author: author || undefined,
+      isbn: isbn || undefined,
+      coverUrl: cover || undefined,
+      status: 'LATER',
+    });
     if (!S.later.some((x) => x.id === b.id)) S.later.push({ ...bookFromServer(b, []), addedAt: kstYmd(b.startedAt) });
     save();
     toast('『' + b.title + '』' + eulReul(b.title) + ' "나중에 읽을 책"에 담았어요');
@@ -80,9 +88,12 @@ async function serverAddLater(n) {
   } catch (e) {
     toast(e.message);
   } finally {
-    BOOK_BUSY.later = false;
+    BOOK_BUSY[key] = false;
   }
 }
+// 공유방 기록의 책
+const serverAddLater = (n) =>
+  serverAddLaterBook({ title: roomBook(n), author: n.author, isbn: n.isbn, cover: n.cover });
 
 // 소파에 책 올리기 (제목·저자 확인은 roomAction이 이미 했다)
 async function serverAddBook(title, author, totalPages) {

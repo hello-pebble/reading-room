@@ -35,7 +35,7 @@
 | 추천 책 카드·선택 목록 | `neighbor.css` | `.neighbor-choice`, `.neighbor-gift` |
 | 친구 창(목록·받은/보낸 요청·친구 추가·삭제 확인)과 [친구] 버튼·노란 별 | `friends.js` | `friendsPanel`, `frListHtml`, `frAddHtml`, `frRecent`(최근 만난 사람), `loadFriends`, `friendAction`, `friendsButtonHtml` (결정 #107) |
 | 사주방의 간지·오행 계산(화면과 분리한 순수 함수), 이벤트 마지막 날 | `saju.js` | `sajuPillars`, `sajuResult`, `sajuRelation`, `sajuMatch`, `sajuOpen`, `SAJU_END` (결정 #151) |
-| 사주방 창(홈·생년월일 입력·2027 운세·결과 저장), 운세 문장 | `saju-room.js`, `saju.css` | `openSaju`, `sajuPanel`, `sajuAction`, `sajuReset`, `SJ`, `SAJU_YEAR` (결정 #151) |
+| 사주방 창(홈·생년월일 입력·2027 운세·키워드 책 찾기·결과 저장), 운세 문장 | `saju-room.js`, `saju.css` | `openSaju`, `sajuPanel`, `sajuAction`, `sajuReset`, `sajuSearch`, `sajuAdd`, `SJ`, `SAJU_YEAR` (결정 #151) |
 | 친구 창 줄·색 점·더보기 | `neighbor.css` | `.frrow`, `.frdot`, `.frmore` |
 | 모닥불 장면 말풍선 간격(이름표 위) | `scene.js` | `frame` 안 `vilBub` 줄의 `place(b.el,…)` (내 캐릭터 -22, 참여자 -25) |
 | 내 방의 화면 위치(가운데 맞춤) | `scene.js` | `fit`의 `T.set(X/2,2.1,Y/2)` |

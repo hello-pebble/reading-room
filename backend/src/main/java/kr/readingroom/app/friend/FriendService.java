@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import kr.readingroom.app.common.ApiException;
 import kr.readingroom.app.common.Db;
@@ -15,6 +16,8 @@ import kr.readingroom.app.friend.dto.FriendRequestView;
 import kr.readingroom.app.friend.dto.FriendResponse;
 import kr.readingroom.app.friend.dto.FriendsResponse;
 import kr.readingroom.app.friend.dto.PersonResponse;
+import kr.readingroom.app.saju.SajuService;
+import kr.readingroom.app.saju.dto.SajuResponse;
 import org.jooq.Record;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,20 +34,23 @@ public class FriendService {
     private final FriendRepository friends;
     private final Clock clock;
     private final ObjectMapper json;
+    private final SajuService saju;
     // 메모리에만 센다(다른 횟수 제한과 같다). 키는 요청자 공개 번호
     private final IpWindowLimit perMinute, perDay;
 
-    public FriendService(FriendRepository friends, Clock clock, ObjectMapper json) {
+    public FriendService(FriendRepository friends, Clock clock, ObjectMapper json, SajuService saju) {
         this.friends = friends;
         this.clock = clock;
         this.json = json;
+        this.saju = saju;
         this.perMinute = new IpWindowLimit(clock, 5, Duration.ofMinutes(1));
         this.perDay = new IpWindowLimit(clock, 30, Duration.ofDays(1));
     }
 
     public FriendsResponse list(long userId) {
-        List<FriendResponse> fs = friends.friends(userId).map(r -> new FriendResponse(r.get("public_id", String.class), r.get("nickname", String.class),
-                avatar(r), Db.instant(r, "accepted_at")));
+        var rows = friends.friends(userId);
+        Map<String, SajuResponse> results = saju.byPublicIds(rows.map(r -> r.get("public_id", String.class)));
+        List<FriendResponse> fs = rows.map(r -> friend(r, Db.instant(r, "accepted_at"), results));
         return new FriendsResponse(fs, pending(userId, false), pending(userId, true));
     }
 
@@ -53,16 +59,18 @@ public class FriendService {
         Record other = code != null ? byCode(userId, code) : other(userId, publicId);
         long o = other.get("id", Long.class);
         Record pair = friends.findPair(Math.min(userId, o), Math.max(userId, o));
-        return person(other, relation(pair, userId));
+        return person(other, relation(pair, userId), sajuOf(other));
     }
 
     /** 닉네임으로 찾기(결정 #115). 관계는 공개 번호로 이어져 있어 닉네임을 바꿔도 같은 사람이다 */
     public List<PersonResponse> search(long userId, String nickname) {
         String q = nickname == null ? "" : nickname.trim();
         if (q.isEmpty() || q.length() > 20) throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_NICKNAME", "찾을 닉네임을 1~20자로 적어 주세요");
-        return friends.searchByNickname(userId, q, 10).map(u -> {
+        var rows = friends.searchByNickname(userId, q, 10);
+        Map<String, SajuResponse> results = saju.byPublicIds(rows.map(u -> u.get("public_id", String.class)));
+        return rows.map(u -> {
             long o = u.get("id", Long.class);
-            return person(u, relation(friends.findPair(Math.min(userId, o), Math.max(userId, o)), userId));
+            return person(u, relation(friends.findPair(Math.min(userId, o), Math.max(userId, o)), userId), results.get(u.get("public_id", String.class)));
         });
     }
 
@@ -78,7 +86,7 @@ public class FriendService {
         Record pair = friends.lockPair(lo, hi);
         if (pair != null) {
             String rel = relation(pair, userId);
-            if (rel.equals("SENT")) return new Sent(person(other, rel), false);
+            if (rel.equals("SENT")) return new Sent(person(other, rel, sajuOf(other)), false);
             if (rel.equals("FRIEND")) throw new ApiException(HttpStatus.CONFLICT, "ALREADY_FRIENDS", "이미 친구예요");
             if (rel.equals("RECEIVED"))
                 throw new ApiException(HttpStatus.CONFLICT, "REQUEST_RECEIVED", "상대가 먼저 친구 요청을 보냈어요. 받은 요청에서 수락해 주세요");
@@ -99,7 +107,7 @@ public class FriendService {
                     ? new ApiException(HttpStatus.CONFLICT, "REQUEST_RECEIVED", "상대가 먼저 친구 요청을 보냈어요. 받은 요청에서 수락해 주세요")
                     : new ApiException(HttpStatus.CONFLICT, "REQUEST_CHANGED", "요청 상태가 바뀌었어요. 다시 확인해 주세요");
         }
-        return new Sent(person(other, "SENT"), true);
+        return new Sent(person(other, "SENT", sajuOf(other)), true);
     }
 
     /** 그 사람이 나에게 보낸 대기 요청을 수락한다 */
@@ -109,7 +117,7 @@ public class FriendService {
         Record pair = receivedPending(userId, other);
         Instant now = clock.instant();
         friends.accept(pair.get("id", Long.class), now);
-        return new FriendResponse(other.get("public_id", String.class), other.get("nickname", String.class), avatar(other), now);
+        return friend(other, now, saju.byPublicIds(List.of(other.get("public_id", String.class))));
     }
 
     @Transactional
@@ -183,8 +191,18 @@ public class FriendService {
                 avatar(r), Db.instant(r, "requested_at")));
     }
 
-    private PersonResponse person(Record u, String relation) {
-        return new PersonResponse(u.get("public_id", String.class), u.get("nickname", String.class), avatar(u), relation);
+    private PersonResponse person(Record u, String relation, SajuResponse result) {
+        return new PersonResponse(u.get("public_id", String.class), u.get("nickname", String.class), avatar(u), relation, result);
+    }
+
+    private FriendResponse friend(Record u, Instant since, Map<String, SajuResponse> results) {
+        String id = u.get("public_id", String.class);
+        return new FriendResponse(id, u.get("nickname", String.class), avatar(u), since, results.get(id));
+    }
+
+    private SajuResponse sajuOf(Record u) {
+        String id = u.get("public_id", String.class);
+        return saju.byPublicIds(List.of(id)).get(id);
     }
 
     private JsonNode avatar(Record r) {

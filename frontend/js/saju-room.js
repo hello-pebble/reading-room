@@ -1,43 +1,120 @@
 // 사주방 창 (결정 #151): 홈 · 생년월일 입력 · 2027 독서 신년 운세 · 키워드 책 찾기 · 책 처방전. 계산은 saju.js, 카드는 saju-card.js가 한다.
 // 생년월일·태어난 시간은 SJ.birth(메모리)에만 둔다. S, localStorage, 서버 요청, 주소, 로그, 화면 글자에 넣지 않는다.
 // 서버 연결 모드에서는 일간 오행·부족한 오행 두 코드만 보낸다. 저장에 실패하면 창이나 결과를 다시 열 때 또 보낸다.
+// 다른 사람의 공개 결과 표시(sajuBadge)와 친구 독서 궁합도 여기서 만든다(친구 창에 그린다). 남의 생년월일을 넣는 곳은 없다.
 // find: 키워드 책 찾기 {q, items(찾는 중이면 null)}. 창을 다시 그려도 결과가 남고 다시 찾지 않게 여기에 둔다
 const SJ = { screen: 'home', next: null, birth: null, saved: false, saving: false, find: null };
 const SAJU_NOTE = '<p class="muted sj-note">재미로 보는 운세예요</p>';
 const SAJU_HOURS = ['자시', '축시', '인시', '묘시', '진시', '사시', '오시', '미시', '신시', '유시', '술시', '해시'];
-// 올해의 기운: 내 일간 오행과 2027년 천간 丁(화)의 관계별 문장 (sajuRelation)
+// 올해의 기운: 내 일간 오행과 2027년 천간 丁(화)의 관계별 문장 (sajuRelation). line은 다른 사람에게 보이는 한 줄
 const SAJU_YEAR = {
   PEER: {
+    line: '마음 맞는 사람과 함께 읽기 좋은 해',
     summary:
       '올해는 나와 닮은 불의 기운이 곁에 있어요. 내 취향을 믿고 책을 골라 보세요. 마음 맞는 사람과 같은 책을 펼치면 이야기가 더 즐거워져요.',
     genre: '에세이',
     keywords: ['우정', '취향', '나답게'],
   },
   OUTPUT: {
+    line: '이야기를 밖으로 피워 내기 좋은 해',
     summary:
       '내 안의 이야기가 밖으로 피어나기 좋은 해예요. 읽다가 마음에 든 문장을 한 줄씩 남겨 보세요. 친구에게 건네면 즐거움이 두 배가 돼요.',
     genre: '시',
     keywords: ['글쓰기', '상상력', '표현'],
   },
   WEALTH: {
+    line: '이야기를 알차게 모으기 좋은 해',
     summary:
       '손 닿는 곳의 이야기를 알차게 모으기 좋은 해예요. 미뤄 둔 책을 한 권씩 천천히 만나 보세요. 작은 한 걸음이 차곡차곡 쌓일 거예요.',
     genre: '인문 교양',
     keywords: ['습관', '기록', '일상'],
   },
   OFFICER: {
+    line: '차분하게 오래 읽기 좋은 해',
     summary:
       '차분한 흐름이 나를 잡아 주는 해예요. 읽는 시간을 정해 두면 책장이 편안하게 넘어가요. 오래 사랑받은 이야기에 천천히 들어가 보세요.',
     genre: '고전',
     keywords: ['고전', '성장', '용기'],
   },
   RESOURCE: {
+    line: '새 이야기가 스며드는 해',
     summary:
       '새로운 이야기가 스며들듯 다가오는 해예요. 궁금했던 분야의 첫 책을 골라 보세요. 따뜻한 문장이 든든한 친구가 되어 줄 거예요.',
     genre: '인문학',
     keywords: ['철학', '위로', '배움'],
   },
 };
+
+// 친구 독서 궁합: 두 일간 오행의 관계 5가지(sajuMatch)와 채움 한 줄
+const SAJU_MATCH = {
+  SAME: '같은 기운을 가진 사이예요. 같은 책을 나란히 읽으면 고개가 절로 끄덕여져요.',
+  I_GIVE: '내가 이야기를 건네면 친구의 책장이 환해지는 사이예요. 재미있게 읽은 책을 먼저 건네 보세요.',
+  I_RULE: '내가 함께 읽는 길을 잡아 주기 좋은 사이예요. 같이 읽을 책을 먼저 골라 보세요.',
+  THEY_RULE: '친구가 읽는 리듬을 잡아 주기 좋은 사이예요. 친구가 고른 책을 따라 펼쳐 보세요.',
+  THEY_GIVE: '친구의 이야기가 나에게 힘이 되는 사이예요. 친구에게 아끼는 책을 물어보세요.',
+  fill: '서로 채워 주는 사이',
+};
+
+// 서버가 준 결과는 바깥 값이다: 아는 오행 코드 두 개일 때만 {day, lacking}으로 바꿔 쓴다
+const sajuCodes = (s) =>
+  s && SAJU_EL.includes(s.dayElement) && SAJU_EL.includes(s.lackingElement)
+    ? { day: s.dayElement, lacking: s.lackingElement }
+    : null;
+// 다른 사람 줄에 붙는 올해의 기운 한 줄과 부족한 기운. 결과가 없거나 기간이 끝났으면 ''
+function sajuBadge(person) {
+  const c = sajuOpen() && sajuCodes(person && person.saju);
+  return c
+    ? `<p class="muted sj-badge">올해의 기운 · ${SAJU_YEAR[sajuRelation(c.day)].line}<br>부족한 기운 · ${SAJU_EL_NAME[c.lacking]}</p>`
+    : '';
+}
+
+// 누를 때마다 상대 결과와 내 결과를 새로 받는다. 결과는 panelView에만 두고, 계정이 바뀌면 지운다(sajuReset)
+async function openSajuMatch(pid) {
+  if (!API.enabled || !pid) return;
+  if (!sajuOpen()) {
+    toast('사주방 이벤트가 끝났어요');
+    return renderPanel();
+  }
+  const match = (panelView.match = { pid });
+  renderPanel();
+  panel.scrollTop = 0;
+  focusPanel();
+  try {
+    const [person, mine] = await Promise.all([
+      API.get('/friends/lookup?publicId=' + encodeURIComponent(pid)),
+      API.get('/me/saju'),
+    ]);
+    match.person = person;
+    match.mine = sajuCodes(mine.saju);
+  } catch (e) {
+    match.err = e.message;
+  }
+  if (panelOpen === 'friends' && panelView.match === match) renderPanel();
+}
+
+function sajuMatchBody({ pid, person, mine, err }) {
+  if (err)
+    return `<p class="err" role="alert">${esc(err)}</p><button data-act="frMatch" data-pid="${esc(pid)}">다시 시도</button>`;
+  if (!person) return '<p class="muted" role="status">불러오는 중이에요…</p>';
+  const name = `<p><b>${esc(person.nickname)}</b>님</p>`,
+    theirs = sajuCodes(person.saju);
+  if (!theirs) return name + '<p>아직 운세를 보지 않았어요</p>';
+  if (!mine)
+    return (
+      name +
+      '<p>내 운세를 먼저 보면 궁합을 알 수 있어요.</p><button class="primary" data-act="sajuMine">운세 보러 가기</button>'
+    );
+  const m = sajuMatch(mine, theirs);
+  return (
+    SAJU_NOTE +
+    name +
+    `<div class="card"><p>${SAJU_MATCH[m.kind]}</p>${m.fill ? `<p><b>${SAJU_MATCH.fill}</b></p>` : ''}</div>`
+  );
+}
+const sajuMatchHtml = () =>
+  head('친구 독서 궁합') +
+  sajuMatchBody(panelView.match) +
+  '<div class="foot"><button data-act="frMatchBack">친구 창으로</button></div>';
 
 const sajuToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
 // 실제로 있는 날짜이고 1900-01-01부터 오늘(한국)까지인지
@@ -69,6 +146,12 @@ function sajuReset() {
   SJ.saved = false;
   SJ.find = null;
   if (panelOpen === 'saju') renderPanel();
+  // 열려 있던 궁합에는 앞사람의 결과가 들어 있다
+  if (panelOpen === 'friends' && panelView.match) {
+    delete panelView.match;
+    renderPanel();
+    loadFriends(); // 목록도 방금 비웠을 수 있다
+  }
 }
 
 async function sajuSave() {
@@ -92,6 +175,7 @@ function sajuHomeHtml() {
     SAJU_NOTE +
     '<button class="sj-menu" data-act="sajuGo" data-to="year">2027 독서 신년 운세</button>' +
     '<button class="sj-menu" data-act="sajuGo" data-to="rx">책 처방전</button>' +
+    (API.enabled ? '<button class="sj-menu" data-act="sajuFriends">친구 독서 궁합</button>' : '') +
     (SJ.birth ? sajuAgainBtn : '')
   );
 }
@@ -226,7 +310,20 @@ function sajuSubmit() {
   sajuSave();
 }
 function sajuAction(act, el) {
-  if (!['sajuGo', 'sajuSubmit', 'sajuHome', 'sajuAgain', 'sajuKey', 'sajuAdd', 'sajuShare'].includes(act)) return false;
+  if (
+    ![
+      'sajuGo',
+      'sajuSubmit',
+      'sajuHome',
+      'sajuAgain',
+      'sajuKey',
+      'sajuAdd',
+      'sajuShare',
+      'sajuFriends',
+      'sajuMine',
+    ].includes(act)
+  )
+    return false;
   // 창을 켜 둔 채 마지막 날이 지난 경우
   if (!sajuOpen()) {
     closePanel();
@@ -236,7 +333,12 @@ function sajuAction(act, el) {
     sajuShow(SJ.birth ? SJ.next : 'input');
     sajuSave();
   } else if (act === 'sajuSubmit') sajuSubmit();
-  else if (act === 'sajuHome') sajuShow('home');
+  else if (act === 'sajuFriends') openFriends('list');
+  else if (act === 'sajuMine') {
+    openSaju();
+    SJ.next = 'year';
+    sajuShow(SJ.birth ? 'year' : 'input');
+  } else if (act === 'sajuHome') sajuShow('home');
   else if (act === 'sajuKey') sajuSearch(el.dataset.q);
   else if (act === 'sajuAdd') sajuAdd(+el.dataset.i);
   else if (act === 'sajuShare') {

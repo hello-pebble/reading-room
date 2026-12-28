@@ -96,8 +96,11 @@ const frDot = (p) => {
   const c = p && p.avatar && /^#[0-9a-fA-F]{6}$/.test(p.avatar.color || '') ? p.avatar.color : '#f6f3ff';
   return `<i class="frdot" style="background:${c}"></i>`;
 };
+// 사주방 결과가 있는 사람은 아래에 한 줄이 붙는다 (saju-room.js의 sajuBadge)
 const frRow = (p, right) =>
-  `<div class="frrow">${frDot(p)}<b class="grow">${esc(p.nickname)}</b>${right}</div>`;
+  `<div class="frrow">${frDot(p)}<b class="grow">${esc(p.nickname)}</b>${right}${sajuBadge(p)}</div>`;
+// 친구 독서 궁합: 사주방 이벤트 기간에만
+const frMatchButton = (pid) => (sajuOpen() ? `<button data-act="frMatch" data-pid="${esc(pid)}">궁합</button>` : '');
 
 // 최근 광장·모닥불에서 만난 사람(나·이미 친구·요청 중인 사람·나간 참여자 제외)
 function frRecent() {
@@ -122,6 +125,7 @@ function frRecent() {
 }
 
 function friendsPanel() {
+  if (panelView.match) return sajuMatchHtml();
   const tab = panelView.tab || 'list';
   const tabs = [
     ['list', '친구'],
@@ -155,6 +159,7 @@ function friendsPanel() {
       : '<p class="muted">보낸 요청이 없어요.</p>';
   else body = frAddHtml();
   if (FR.err && FR.list !== null) body = '<p class="muted">친구 목록을 새로 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>' + body;
+  if (body.includes('class="muted sj-badge"')) body = SAJU_NOTE + body;
   return (
     head('친구') +
     `<div class="tabs">${tabs.map(([k, l]) => `<button data-act="frTab" data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` +
@@ -172,7 +177,8 @@ function frListHtml() {
       .map((p) =>
         frRow(
           p,
-          frVisitButton(p.publicId, 'ibtn primary') +
+          frMatchButton(p.publicId) +
+            frVisitButton(p.publicId, 'ibtn primary') +
             frIconButton(`class="ibtn" data-act="frDelAsk" data-pid="${esc(p.publicId)}"`, '친구 삭제', 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3'),
         ),
       )
@@ -190,11 +196,11 @@ function frAddHtml() {
     (panelView.err ? `<p class="err" role="alert">${esc(panelView.err)}</p>` : '') +
     (panelView.results
       ? panelView.results.length
-        ? '<div id="frResults">' + panelView.results.map((p) => frRow(p, frVisitButton(p.publicId) + frAskButton(p.publicId))).join('') + '</div>'
+        ? '<div id="frResults">' + panelView.results.map((p) => frRow(p, frMatchButton(p.publicId) + frVisitButton(p.publicId) + frAskButton(p.publicId))).join('') + '</div>'
         : '<p class="muted">그 닉네임의 이웃을 찾지 못했어요.</p>'
       : '') +
     (f
-      ? `<div class="card" id="frFound">${frRow(f, frVisitButton(f.publicId))}${
+      ? `<div class="card" id="frFound">${frRow(f, frMatchButton(f.publicId) + frVisitButton(f.publicId))}${
           f.relation === 'NONE'
             ? `<button class="primary" data-act="frAsk" data-pid="${esc(f.publicId)}" style="width:100%">친구 요청 보내기</button>`
             : `<p class="muted">${{ FRIEND: '이미 친구예요.', SENT: '요청을 보냈어요. 상대가 수락하면 친구가 돼요.', RECEIVED: '이 사람이 먼저 요청을 보냈어요. 받은 요청에서 수락해 주세요.' }[f.relation] || ''}</p>`
@@ -269,6 +275,11 @@ function friendAction(act, b) {
     renderPanel();
   } else if (act === 'frRetry') loadFriends();
   else if (act === 'frCopy') frCopy();
+  else if (act === 'frMatch') openSajuMatch(pid);
+  else if (act === 'frMatchBack') {
+    delete panelView.match;
+    renderPanel();
+  }
   else if (act === 'frFind') frFind();
   else if (act === 'frAsk')
     frDo(async () => {

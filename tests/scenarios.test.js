@@ -4595,3 +4595,185 @@ test('사주 처방전 이미지: 그림을 못 만들면 알려 주고 다시 �
   assert.equal(got.downloads.length, 1);
   fin(a);
 });
+
+// 사주방: 다른 사람의 결과와 친구 독서 궁합 (결정 #151)
+const sajuFr = async (setup) => {
+  const { srv, a } = await frApp((s) => {
+    s.seedFriend('alice', 'bob');
+    s.seedFriend('alice', 'carol');
+    if (setup) setup(s);
+  });
+  sajuNow(a, SAJU_NOW);
+  return { srv, a };
+};
+const SJ_MINE = { dayElement: 'WOOD', lackingElement: 'FIRE' };
+const SJ_BOB = { dayElement: 'FIRE', lackingElement: 'WATER' };
+const sajuRow = (a, name) => [...a.doc.querySelectorAll('#panel .frrow')].find((r) => r.textContent.includes(name));
+const openMatch = async (a, pid) => {
+  a.click(`#panel [data-act=frMatch][data-pid="${pid}"]`);
+  await settle();
+};
+const noSajuInput = (a) => assert.equal(a.doc.querySelectorAll('#panel input, #panel select').length, 0);
+const matchLines = (a) => JSON.parse(a.ev('JSON.stringify(Object.values(SAJU_MATCH))'));
+
+test('사주 궁합: 문장은 관계 5개와 채움 1줄이고 점수·나쁜 말이 없다', () => {
+  const a = load();
+  const m = JSON.parse(a.ev('JSON.stringify(SAJU_MATCH)'));
+  assert.deepEqual(Object.keys(m), ['SAME', 'I_GIVE', 'I_RULE', 'THEY_RULE', 'THEY_GIVE', 'fill']);
+  assert.equal(new Set(Object.values(m)).size, 6);
+  assert.equal(m.fill, '서로 채워 주는 사이');
+  const lines = Object.values(JSON.parse(a.ev('JSON.stringify(SAJU_YEAR)'))).map((y) => y.line);
+  assert.equal(new Set(lines).size, 5);
+  for (const t of [...Object.values(m), ...lines])
+    assert.doesNotMatch(t, /건강|돈|재물|시험|합격|이별|점수|등급|[0-9]점|최악|나쁜|안 맞|다툼|갈등|싸우|극/);
+  fin(a);
+});
+
+test('사주 궁합: 친구 목록·찾기 카드·광장 카드·닉네임 찾기에 상대 결과가 보이고 없는 사람은 표시가 없다', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.bob.saju = SJ_BOB;
+  a.ev(`openFriends('list')`);
+  await settle();
+  const line = a.ev(`SAJU_YEAR[sajuRelation('FIRE')].line`);
+  const bob = sajuRow(a, '밥').querySelector('.sj-badge').textContent;
+  assert.ok(bob.includes(line), bob);
+  assert.match(bob, /부족한 기운.*물/);
+  assert.equal(sajuRow(a, '다람').querySelector('.sj-badge'), null);
+  assert.match(panelText(a), /재미로 보는 운세예요/);
+  // 광장에서 눌러 여는 카드
+  await a.ev(`frOpenPerson('${srv.users.bob.publicId}')`);
+  await settle();
+  assert.ok(a.doc.querySelector('#frFound .sj-badge').textContent.includes(line));
+  assert.ok(a.doc.querySelector('#frFound [data-act=frMatch]'));
+  // 닉네임으로 찾기
+  a.doc.getElementById('frPid').value = '밥';
+  a.click('#panel [data-act=frFind]');
+  await settle();
+  assert.ok(a.doc.querySelector('#frResults .sj-badge').textContent.includes(line));
+  assert.ok(a.doc.querySelector('#frResults [data-act=frMatch]'));
+  // 결과가 없는 사람의 카드
+  await a.ev(`frOpenPerson('${srv.users.carol.publicId}')`);
+  await settle();
+  assert.equal(a.doc.querySelector('#frFound .sj-badge'), null);
+  assert.doesNotMatch(panelText(a), /재미로 보는 운세예요/);
+  fin(a);
+});
+
+test('사주 궁합: 모르는 오행 코드는 그리지 않는다', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.alice.saju = SJ_MINE;
+  srv.users.bob.saju = { dayElement: '<img src=x>', lackingElement: 'WATER' };
+  srv.users.carol.saju = { dayElement: 'FIRE', lackingElement: '__proto__' };
+  a.ev(`openFriends('list')`);
+  await settle();
+  assert.equal(a.doc.querySelector('#panel .sj-badge'), null);
+  await openMatch(a, srv.users.bob.publicId);
+  assert.match(panelText(a), /아직 운세를 보지 않았어요/);
+  assert.equal(a.doc.querySelector('#panel img'), null);
+  fin(a);
+});
+
+test('사주 궁합: 둘 다 결과가 있으면 한 줄이 바로 보이고 입력칸이 없다. 누를 때마다 새로 받는다', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.alice.saju = SJ_MINE;
+  srv.users.bob.saju = SJ_BOB;
+  a.ev(`openFriends('list')`);
+  await settle();
+  const pid = srv.users.bob.publicId;
+  await openMatch(a, pid);
+  const m = JSON.parse(a.ev('JSON.stringify(SAJU_MATCH)'));
+  assert.ok(panelText(a).includes(m.I_GIVE), panelText(a));
+  assert.ok(panelText(a).includes(m.fill), '친구의 일간 오행이 내 부족한 기운');
+  assert.match(panelText(a), /밥/);
+  assert.match(panelText(a), /재미로 보는 운세예요/);
+  noSajuInput(a);
+  assert.equal(calls(srv, 'GET', /^\/friends\/lookup\?publicId=/).length, 1);
+  assert.equal(calls(srv, 'GET', /^\/me\/saju$/).length, 1);
+  a.click('#panel [data-act=frMatchBack]');
+  assert.ok(sajuRow(a, '밥'), '친구 목록으로 돌아온다');
+  // 상대가 결과를 바꾸면 다음에 누를 때 반영된다. 채움이 아니면 그 줄이 없다
+  srv.users.bob.saju = { dayElement: 'WOOD', lackingElement: 'WATER' };
+  await openMatch(a, pid);
+  assert.ok(panelText(a).includes(m.SAME));
+  assert.ok(!panelText(a).includes(m.fill));
+  fin(a);
+});
+
+test('사주 궁합: 상대 결과가 없으면 안내만 있고 입력칸도 궁합 문장도 없다', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.alice.saju = SJ_MINE;
+  a.ev(`openFriends('list')`);
+  await settle();
+  await openMatch(a, srv.users.carol.publicId);
+  assert.match(panelText(a), /아직 운세를 보지 않았어요/);
+  noSajuInput(a);
+  for (const line of matchLines(a)) assert.ok(!panelText(a).includes(line), line);
+  assert.equal(a.doc.querySelector('#panel [data-act=sajuMine]'), null);
+  fin(a);
+});
+
+test('사주 궁합: 나만 결과가 없으면 내 운세 안내와 [운세 보러 가기]', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.bob.saju = SJ_BOB;
+  a.ev(`openFriends('list')`);
+  await settle();
+  await openMatch(a, srv.users.bob.publicId);
+  assert.match(panelText(a), /내 운세를 먼저/);
+  noSajuInput(a);
+  for (const line of matchLines(a)) assert.ok(!panelText(a).includes(line), line);
+  a.click('#panel [data-act=sajuMine]');
+  assert.equal(a.ev('panelOpen'), 'saju');
+  assert.equal(a.ev('SJ.screen'), 'input');
+  assert.ok(a.doc.getElementById('sjDate'));
+  fin(a);
+});
+
+test('사주 궁합: 사주방 [친구 독서 궁합]은 친구 창을 열고, 체험판에는 버튼이 없다', async () => {
+  const trial = sajuTrial();
+  assert.equal(trial.doc.querySelector('#panel [data-act=sajuFriends]'), null);
+  fin(trial);
+  const { a } = await sajuFr();
+  a.ev('openSaju()');
+  assert.equal(a.doc.querySelector('#panel [data-act=sajuFriends]').textContent, '친구 독서 궁합');
+  a.click('#panel [data-act=sajuFriends]');
+  await settle();
+  assert.equal(a.ev('panelOpen'), 'friends');
+  assert.ok(sajuRow(a, '밥'));
+  fin(a);
+});
+
+test('사주 궁합: 2월 28일이 지나면 표시와 [궁합] 버튼이 없고, 켜 둔 버튼은 요청하지 않는다', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.alice.saju = SJ_MINE;
+  srv.users.bob.saju = SJ_BOB;
+  a.ev(`openFriends('list')`);
+  await settle();
+  sajuNow(a, '2027-03-01T00:00:00+09:00');
+  await openMatch(a, srv.users.bob.publicId);
+  assert.equal(calls(srv, 'GET', /^\/friends\/lookup/).length, 0);
+  assert.match(text(a, 'toast'), /사주방 이벤트가 끝났어요/);
+  assert.equal(a.doc.querySelector('#panel [data-act=frMatch]'), null);
+  assert.equal(a.doc.querySelector('#panel .sj-badge'), null);
+  fin(a);
+});
+
+test('사주 궁합: 계정이 바뀌면 앞 계정의 궁합이 남지 않고, 늦게 온 응답도 버린다', async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.alice.saju = SJ_MINE;
+  srv.users.bob.saju = SJ_BOB;
+  a.ev(`openFriends('list')`);
+  await settle();
+  await openMatch(a, srv.users.bob.publicId);
+  const gave = a.ev('SAJU_MATCH.I_GIVE');
+  assert.ok(panelText(a).includes(gave));
+  a.ev('frReset(); sajuReset()'); // afterSignIn이 하는 일
+  assert.equal(a.ev('panelView.match'), undefined);
+  assert.ok(!panelText(a).includes(gave));
+  a.ev(`openFriends('list')`);
+  await settle();
+  a.click(`#panel [data-act=frMatch][data-pid="${srv.users.bob.publicId}"]`);
+  a.ev('frReset(); sajuReset()'); // 응답이 오기 전에 바뀜
+  await settle();
+  assert.ok(!panelText(a).includes(gave));
+  fin(a);
+});

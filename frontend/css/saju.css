@@ -42,6 +42,12 @@
   color: var(--danger);
   min-height: 1.3em;
 }
+/* 친구 창의 다른 사람 결과: 이름 줄 아래 한 줄을 다 쓴다 (friends.js) */
+.sj-badge {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 /* 책 처방전 */
 .sj-rx {
   text-align: center;

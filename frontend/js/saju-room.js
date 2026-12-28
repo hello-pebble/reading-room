@@ -1,4 +1,4 @@
-// 사주방 창 (결정 #151): 홈 · 생년월일 입력 · 2027 독서 신년 운세 · 키워드 책 찾기. 계산은 saju.js가 한다.
+// 사주방 창 (결정 #151): 홈 · 생년월일 입력 · 2027 독서 신년 운세 · 키워드 책 찾기 · 책 처방전. 계산은 saju.js, 카드는 saju-card.js가 한다.
 // 생년월일·태어난 시간은 SJ.birth(메모리)에만 둔다. S, localStorage, 서버 요청, 주소, 로그, 화면 글자에 넣지 않는다.
 // 서버 연결 모드에서는 일간 오행·부족한 오행 두 코드만 보낸다. 저장에 실패하면 창이나 결과를 다시 열 때 또 보낸다.
 // find: 키워드 책 찾기 {q, items(찾는 중이면 null)}. 창을 다시 그려도 결과가 남고 다시 찾지 않게 여기에 둔다
@@ -91,6 +91,7 @@ function sajuHomeHtml() {
   return (
     SAJU_NOTE +
     '<button class="sj-menu" data-act="sajuGo" data-to="year">2027 독서 신년 운세</button>' +
+    '<button class="sj-menu" data-act="sajuGo" data-to="rx">책 처방전</button>' +
     (SJ.birth ? sajuAgainBtn : '')
   );
 }
@@ -182,10 +183,25 @@ function sajuYearHtml() {
     `<div class="foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
   );
 }
+function sajuRxHtml() {
+  const lacking = sajuResult(SJ.birth.ymd, SJ.birth.hour).lacking,
+    rx = SAJU_RX[lacking];
+  return (
+    SAJU_NOTE +
+    `<div class="card sj-rx"><b>책 처방전</b>
+   <p class="muted">부족한 기운</p><p class="sj-el" style="color:${SAJU_EL_COLOR[lacking]}">${SAJU_EL_NAME[lacking]}</p>
+   <p>${rx.line}</p>
+   <p class="muted">복용법</p><p>${rx.dose}</p>
+   <p class="muted">추천 키워드</p><p>${rx.keywords.map((k) => '#' + k).join(' ')}</p></div>
+   <button class="primary sj-share" data-act="sajuShare">이미지 저장·공유</button>` +
+    `<div class="foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
+  );
+}
 function sajuPanel() {
   let body = sajuHomeHtml();
   if (SJ.screen === 'input') body = sajuInputHtml();
   else if (SJ.screen === 'year' && SJ.birth) body = sajuYearHtml();
+  else if (SJ.screen === 'rx' && SJ.birth) body = sajuRxHtml();
   return head('사주방') + body;
 }
 
@@ -210,7 +226,7 @@ function sajuSubmit() {
   sajuSave();
 }
 function sajuAction(act, el) {
-  if (!['sajuGo', 'sajuSubmit', 'sajuHome', 'sajuAgain', 'sajuKey', 'sajuAdd'].includes(act)) return false;
+  if (!['sajuGo', 'sajuSubmit', 'sajuHome', 'sajuAgain', 'sajuKey', 'sajuAdd', 'sajuShare'].includes(act)) return false;
   // 창을 켜 둔 채 마지막 날이 지난 경우
   if (!sajuOpen()) {
     closePanel();
@@ -223,7 +239,9 @@ function sajuAction(act, el) {
   else if (act === 'sajuHome') sajuShow('home');
   else if (act === 'sajuKey') sajuSearch(el.dataset.q);
   else if (act === 'sajuAdd') sajuAdd(+el.dataset.i);
-  else {
+  else if (act === 'sajuShare') {
+    if (SJ.screen === 'rx' && SJ.birth) shareRxCard(sajuResult(SJ.birth.ymd, SJ.birth.hour).lacking);
+  } else {
     SJ.next = SJ.screen === 'home' ? 'year' : SJ.screen;
     sajuShow('input');
   }

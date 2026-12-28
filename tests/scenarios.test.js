@@ -4101,7 +4101,7 @@ test('사주방: 생일 없이 운세를 누르면 입력 화면, 넣으면 결�
   assert.match(panelText(a), /재미로 보는 운세예요/);
   assert.deepEqual(
     [...a.doc.querySelectorAll('#panel [data-act=sajuGo]')].map((b) => b.dataset.to),
-    ['year'],
+    ['year', 'rx'],
     '아직 없는 화면의 버튼은 두지 않아요',
   );
   a.click('#panel [data-act=sajuGo][data-to=year]');
@@ -4438,5 +4438,160 @@ test('사주방 담기: 기간이 지나면 키워드·담기 버튼은 아무�
   a.click('#panel [data-act=sajuAdd][data-i="0"]');
   assert.equal(a.ev('panelOpen'), null);
   assert.equal(a.state().later.length, before);
+  fin(a);
+});
+
+// ---- 사주방 책 처방전 (결정 #151) ----
+const SAJU_ELS = ['WOOD', 'FIRE', 'EARTH', 'METAL', 'WATER'];
+// 캔버스·공유·내려받기를 기록용 가짜로 바꾼다. share: 'none'(미지원) | 'ok' | 'AbortError' | 'NotAllowedError'
+const rxStub = (a, share = 'none') => {
+  const got = { texts: [], shares: [], downloads: [], sizes: [], err: share };
+  const ctx = new Proxy(
+    { fillText: (t) => got.texts.push(String(t)), measureText: (t) => ({ width: String(t).length * 30 }) },
+    { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => ((t[k] = v), true) },
+  );
+  a.w.HTMLCanvasElement.prototype.getContext = () => ctx;
+  a.w.HTMLCanvasElement.prototype.toBlob = function (done, type) {
+    got.sizes.push([this.width, this.height]);
+    done(new a.w.Blob(['png'], { type }));
+  };
+  a.w.URL.createObjectURL = () => 'blob:rx';
+  a.w.URL.revokeObjectURL = () => {};
+  a.w.HTMLAnchorElement.prototype.click = function () {
+    got.downloads.push(this.download);
+  };
+  if (share !== 'none') {
+    a.w.navigator.canShare = (d) => !!d.files;
+    a.w.navigator.share = async (d) => {
+      got.shares.push(d);
+      if (got.err !== 'ok') throw Object.assign(new Error('x'), { name: got.err });
+    };
+  }
+  return got;
+};
+const sajuRxOpen = (a, date = BIRTH, hour = '') => {
+  a.click('#panel [data-act=sajuGo][data-to=rx]');
+  sajuSubmit(a, date, hour);
+};
+const rxShareClick = async (a) => {
+  a.click('#panel [data-act=sajuShare]');
+  await settle();
+};
+const toastText = (a) => a.doc.getElementById('toast').textContent;
+
+test('사주 처방전: 오행 다섯 가지 문장이 있고, 카드 글에 안내·주소가 있으며 단정하는 말이 없다', () => {
+  const a = load();
+  assert.deepEqual(JSON.parse(a.ev('JSON.stringify(Object.keys(SAJU_RX))')), SAJU_ELS);
+  const lines = JSON.parse(a.ev('JSON.stringify(rxLines("METAL"))')).join('\n');
+  assert.match(lines, /재미로 보는 운세/);
+  assert.match(lines, /readingroom\.duckdns\.org/);
+  assert.match(lines, /부족한 기운/);
+  assert.match(lines, /복용법/);
+  for (const el of SAJU_ELS) {
+    const rx = JSON.parse(a.ev(`JSON.stringify(SAJU_RX.${el})`));
+    assert.ok(rx.line && rx.dose);
+    assert.ok(rx.keywords.length >= 2);
+    const text = JSON.parse(a.ev(`JSON.stringify(rxLines('${el}'))`)).join('\n');
+    assert.ok(text.includes(rx.dose));
+    for (const k of rx.keywords) assert.ok(text.includes(k));
+    assert.doesNotMatch(text, /건강|치료|증상|질병|돈|재물|시험|합격|이별|점수|등급|[0-9]점/);
+  }
+  fin(a);
+});
+
+test('사주 처방전: 홈의 버튼은 생일 입력을 거쳐 카드를 보이고 결과 두 코드를 저장한다', async () => {
+  const { a, srv } = await sajuServer();
+  a.click('#panel [data-act=sajuGo][data-to=rx]');
+  assert.equal(a.ev('SJ.screen'), 'input');
+  sajuSubmit(a, BIRTH);
+  await settle();
+  assert.equal(a.ev('SJ.screen'), 'rx');
+  const r = JSON.parse(a.ev(`JSON.stringify(sajuResult('${BIRTH}', null))`));
+  const rx = JSON.parse(a.ev(`JSON.stringify(SAJU_RX.${r.lacking})`));
+  for (const t of [rx.line, rx.dose, ...rx.keywords, '부족한 기운', '재미로 보는 운세예요'])
+    assert.ok(panelText(a).includes(t), t);
+  assert.equal(sajuPuts(srv).length, 1);
+  assert.deepEqual(sajuPuts(srv)[0].body, { dayElement: r.day, lackingElement: r.lacking });
+  assert.doesNotMatch(a.doc.getElementById('panel').innerHTML, /1999|0517|05-17/);
+  assert.equal(a.doc.querySelector('#panel').lastElementChild.className, 'foot');
+  a.click('#panel [data-act=sajuAgain]');
+  sajuSubmit(a, '2000-01-01');
+  assert.equal(a.ev('SJ.screen'), 'rx', '생일을 다시 넣으면 처방전으로 돌아와요');
+  a.click('#panel [data-act=sajuHome]');
+  assert.equal(a.ev('SJ.screen'), 'home');
+  fin(a);
+});
+
+test('사주 처방전 이미지: 1080x1350, 카드 글에 생년월일·닉네임이 없고, 공유를 못 하면 한 번 내려받는다', async () => {
+  const { a } = await sajuServer();
+  const got = rxStub(a);
+  a.ev("S.user.nickname = 'ZQXNICK'");
+  sajuRxOpen(a, BIRTH, '6');
+  await rxShareClick(a);
+  assert.deepEqual(got.sizes, [[1080, 1350]]);
+  assert.equal(got.downloads.length, 1);
+  assert.match(got.downloads[0], /\.png$/);
+  const drawn = got.texts.join('\n');
+  assert.match(drawn, /재미로 보는 운세/);
+  assert.match(drawn, /readingroom\.duckdns\.org/);
+  assert.doesNotMatch(drawn + got.downloads[0], /ZQXNICK|1999|0517|05-17|5월|오시/);
+  fin(a);
+});
+
+test('사주 처방전 이미지: 파일 공유를 지원하면 share 한 번, 내려받기는 없다. 연타해도 한 번', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a, 'ok');
+  sajuRxOpen(a);
+  const btn = a.doc.querySelector('#panel [data-act=sajuShare]');
+  btn.click();
+  btn.click();
+  a.ev(`sajuAction('sajuShare')`);
+  await settle();
+  assert.equal(got.shares.length, 1);
+  assert.equal(got.shares[0].files.length, 1);
+  assert.equal(got.shares[0].files[0].type, 'image/png');
+  assert.equal(got.downloads.length, 0);
+  await rxShareClick(a); // 끝난 뒤에는 다시 할 수 있다
+  assert.equal(got.shares.length, 2);
+  fin(a);
+});
+
+test('사주 처방전 이미지: 내려받기도 연타는 한 번', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a);
+  sajuRxOpen(a);
+  const btn = a.doc.querySelector('#panel [data-act=sajuShare]');
+  btn.click();
+  btn.click();
+  await settle();
+  assert.equal(got.downloads.length, 1);
+  fin(a);
+});
+
+test('사주 처방전 이미지: 공유를 취소하면 조용하고, 공유가 막히면 내려받는다', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a, 'AbortError');
+  sajuRxOpen(a);
+  await rxShareClick(a);
+  assert.equal(got.shares.length, 1);
+  assert.equal(got.downloads.length, 0);
+  assert.equal(toastText(a), '');
+  got.err = 'NotAllowedError';
+  await rxShareClick(a);
+  assert.equal(got.downloads.length, 1);
+  fin(a);
+});
+
+test('사주 처방전 이미지: 그림을 못 만들면 알려 주고 다시 누를 수 있다', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a);
+  a.w.HTMLCanvasElement.prototype.toBlob = (done) => done(null);
+  sajuRxOpen(a);
+  await rxShareClick(a);
+  assert.match(toastText(a), /이미지를 저장하지 못했어요/);
+  assert.equal(got.downloads.length, 0);
+  a.w.HTMLCanvasElement.prototype.toBlob = (done) => done(new a.w.Blob(['png']));
+  await rxShareClick(a);
+  assert.equal(got.downloads.length, 1);
   fin(a);
 });

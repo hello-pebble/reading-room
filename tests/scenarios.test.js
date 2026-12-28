@@ -4932,7 +4932,7 @@ const onHeading = (a, title) => {
 
 test('사주방 책 찾기: 답이 없으면 시간이 지나 "지금은 찾지 못했어요", 늦은 답은 버리고 다시 시도할 수 있다', async () => {
   const a = sajuTrial();
-  a.ev(`window.__wait = []; searchBooks = () => new Promise((ok) => window.__wait.push(ok)); SAJU_WAIT_MS = 30;`);
+  a.ev(`window.__wait = []; searchBooks = () => new Promise((ok) => window.__wait.push(ok)); SAJU_SEARCH_MS = 30;`);
   sajuYear(a);
   sajuKeys(a)[0].click();
   assert.match(panelText(a), /찾는 중/);
@@ -5210,3 +5210,123 @@ const wrap = (text) =>
     else lines[lines.length - 1] = last ? last + ' ' + w : w;
     return lines;
   }, ['']);
+
+test('사주방 책 찾기: 시간 한도는 예비 검색(7초 + 7초)보다 길다', () => {
+  const a = load();
+  assert.ok(a.ev('SAJU_SEARCH_MS') >= 15000);
+  fin(a);
+});
+
+// PUT /me/saju의 첫 요청을 붙잡아 둔다. release(): 늦게 서버에 닿는다
+const sajuSlowPut = (a) => {
+  const send = a.w.fetch;
+  let release,
+    held = false;
+  const gate = new Promise((ok) => (release = ok));
+  a.w.fetch = async (url, init) => {
+    if (init.method === 'PUT' && url.endsWith('/me/saju') && !held) {
+      held = true;
+      await gate;
+    }
+    return send(url, init);
+  };
+  return () => release();
+};
+const SJ_NEW = { dayElement: 'EARTH', lackingElement: 'METAL' }; // 2000-01-01 오시
+
+test('사주방: 시간이 지난 저장이 늦게 서버에 닿으면 지금 결과를 다시 보낸다', async () => {
+  const { a, srv } = await sajuServer();
+  a.ev('SAJU_WAIT_MS = 30');
+  const release = sajuSlowPut(a);
+  sajuYear(a);
+  await sleepMs(80);
+  a.click('#panel [data-act=sajuAgain]');
+  sajuSubmit(a, '2000-01-01', '6');
+  await settle();
+  assert.deepEqual(srv.users.alice.saju, SJ_NEW);
+  release(); // 옛 결과가 새 결과를 덮는다
+  await settle();
+  await settle();
+  assert.deepEqual(srv.users.alice.saju, SJ_NEW);
+  assert.equal(a.ev('SJ.saved'), true);
+  assert.equal(sajuPuts(srv).length, 3);
+  fin(a);
+});
+
+test('사주방: 새 저장을 보내는 중에 옛 저장이 닿으면 끝난 뒤 한 번 더 보낸다', async () => {
+  const { a, srv } = await sajuServer();
+  a.ev('SAJU_WAIT_MS = 300');
+  const release = sajuSlowPut(a);
+  sajuYear(a);
+  await sleepMs(350);
+  // 새 요청은 서버에 먼저 적히고 답만 늦게 온다
+  const send = a.w.fetch;
+  let answer,
+    held = false;
+  const gate = new Promise((ok) => (answer = ok));
+  a.w.fetch = async (url, init) => {
+    const res = await send(url, init);
+    if (init.method === 'PUT' && !held) {
+      held = true;
+      await gate;
+    }
+    return res;
+  };
+  a.click('#panel [data-act=sajuAgain]');
+  sajuSubmit(a, '2000-01-01', '6');
+  await settle();
+  release();
+  await settle();
+  answer();
+  await settle();
+  await settle();
+  assert.deepEqual(srv.users.alice.saju, SJ_NEW);
+  assert.equal(a.ev('SJ.saved'), true);
+  fin(a);
+});
+
+test('사주방: 답만 늦은 저장은 되풀이해 보내지 않고, 계정이 바뀐 뒤에 닿아도 다시 보내지 않는다', async () => {
+  const { a, srv } = await sajuServer();
+  a.ev('SAJU_WAIT_MS = 30');
+  let release = sajuSlowPut(a);
+  sajuYear(a);
+  await sleepMs(80);
+  release(); // 지금 결과와 같은 값
+  await settle();
+  assert.equal(sajuPuts(srv).length, 1);
+  a.ev('sajuReset(); openSaju()');
+  release = sajuSlowPut(a);
+  sajuYear(a);
+  await sleepMs(80);
+  const bob = srv.seed('bob', '밥');
+  a.ev(`sajuReset(); API.setToken('${bob}'); openSaju()`);
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, '2000-01-01', '6');
+  await settle();
+  const n = sajuPuts(srv).length;
+  release();
+  await settle();
+  assert.equal(sajuPuts(srv).length, n + 1, '붙잡혀 있던 요청만 닿아요');
+  assert.deepEqual(srv.users.bob.saju, SJ_NEW);
+  fin(a);
+});
+
+for (const path of ['/friends/lookup', '/me/saju']) {
+  test(`사주방 궁합: ${path} 답이 오지 않으면 시간이 지나 오류와 [다시 시도]`, async () => {
+    const { srv, a } = await sajuFr();
+    srv.users.alice.saju = SJ_MINE;
+    srv.users.bob.saju = SJ_BOB;
+    a.ev(`openFriends('list'); SAJU_WAIT_MS = 30`);
+    await settle();
+    const send = a.w.fetch;
+    a.w.fetch = (url, init) => (url.includes(path) ? new Promise(() => {}) : send(url, init));
+    a.click(`#panel [data-act=frMatch][data-pid="${srv.users.bob.publicId}"]`);
+    await sleepMs(80);
+    assert.match(a.doc.querySelector('#panel .err').textContent, /답이 없어요/);
+    a.w.fetch = send;
+    a.click('#panel .err + [data-act=frMatch]');
+    await settle();
+    assert.ok(a.doc.querySelector('#panel .card'));
+    fin(a);
+  });
+}

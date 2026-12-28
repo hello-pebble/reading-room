@@ -3,7 +3,8 @@
 // 서버 연결 모드에서는 일간 오행·부족한 오행 두 코드만 보낸다. 저장에 실패하면 창이나 결과를 다시 열 때 또 보낸다.
 // 다른 사람의 공개 결과 표시(sajuBadge)와 친구 독서 궁합도 여기서 만든다(친구 창에 그린다). 남의 생년월일을 넣는 곳은 없다.
 // find: 키워드 책 찾기 {q, items(찾는 중이면 null)}. 창을 다시 그려도 결과가 남고 다시 찾지 않게 여기에 둔다
-const SJ = { screen: 'home', next: null, birth: null, saved: false, saving: null, find: null };
+// account: sajuReset마다 올린다(늦게 온 저장이 같은 계정 것인지 본다). stale: 늦게 닿은 저장이 서버 값을 덮었을 수 있는 횟수
+const SJ = { screen: 'home', next: null, birth: null, saved: false, saving: null, find: null, account: 0, stale: 0 };
 const SAJU_NOTE = '<p class="muted sj-note">재미로 보는 운세예요</p>';
 const SAJU_HOURS = ['자시', '축시', '인시', '묘시', '진시', '사시', '오시', '미시', '신시', '유시', '술시', '해시'];
 // 올해의 기운: 내 일간 오행과 2027년 천간 丁(화)의 관계별 문장 (sajuRelation). line은 다른 사람에게 보이는 한 줄
@@ -55,11 +56,15 @@ const SAJU_MATCH = {
   fill: '서로 채워 주는 사이',
 };
 
-// 사주방에서 기다리는 서버 답(책 찾기·결과 저장)의 시간 한도. 지나면 실패로 보고 다시 할 수 있게 한다
-let SAJU_WAIT_MS = 10000;
-function sajuWithin(promise) {
+// 사주방에서 기다리는 서버 답의 시간 한도. 지나면 실패로 보고 다시 할 수 있게 한다(오류에 timedOut을 단다)
+let SAJU_WAIT_MS = 10000, // 결과 저장, 궁합에 쓰는 조회
+  SAJU_SEARCH_MS = 16000; // 책 찾기: searchBooks의 예비 검색(7초 + 7초)보다 길게
+function sajuWithin(promise, ms = SAJU_WAIT_MS) {
   let timer;
-  const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error('응답 없음')), SAJU_WAIT_MS)));
+  const late = new Promise((_, no) => {
+    const err = Object.assign(new Error('서버 답이 없어요. 잠시 뒤 다시 시도해 주세요'), { timedOut: true });
+    timer = setTimeout(() => no(err), ms);
+  });
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
@@ -114,10 +119,9 @@ async function openSajuMatch(pid) {
       if (panelView.match !== match) return; // 그 사이 계정이 바뀌었거나 다른 궁합을 열었다
       if (sajuUnsaved()) throw new Error('내 운세 결과를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요');
     }
-    const [person, mine] = await Promise.all([
-      API.get('/friends/lookup?publicId=' + encodeURIComponent(pid)),
-      API.get('/me/saju'),
-    ]);
+    const [person, mine] = await sajuWithin(
+      Promise.all([API.get('/friends/lookup?publicId=' + encodeURIComponent(pid)), API.get('/me/saju')]),
+    );
     match.person = person;
     match.mine = sajuCodes(mine.saju);
   } catch (e) {
@@ -174,6 +178,7 @@ function openSaju() {
 
 // 계정이 바뀌거나 로그아웃하면 앞사람의 생년월일을 지운다 (account.js)
 function sajuReset() {
+  SJ.account++;
   SJ.screen = 'home';
   SJ.next = null;
   SJ.birth = null;
@@ -194,17 +199,39 @@ function sajuSave() {
   if (!SJ.saving && sajuUnsaved()) SJ.saving = sajuSend();
   return SJ.saving || Promise.resolve();
 }
+function sajuCodesOf({ ymd, hour }) {
+  const r = sajuResult(ymd, hour);
+  return { dayElement: r.day, lackingElement: r.lacking };
+}
 async function sajuSend() {
-  let birth;
+  let birth, stale;
   do {
     birth = SJ.birth;
-    const r = sajuResult(birth.ymd, birth.hour);
+    stale = SJ.stale;
+    const body = sajuCodesOf(birth),
+      put = API.put('/me/saju', body);
     try {
-      await sajuWithin(API.put('/me/saju', { dayElement: r.day, lackingElement: r.lacking }));
-      if (SJ.birth === birth) SJ.saved = true;
-    } catch (e) {}
-  } while (sajuUnsaved() && SJ.birth !== birth); // 보내는 동안 다시 넣은 값
+      await sajuWithin(put);
+      if (SJ.birth === birth && SJ.stale === stale) SJ.saved = true;
+    } catch (e) {
+      if (e.timedOut) {
+        const account = SJ.account,
+          settled = () => sajuLate(account, body);
+        put.then(settled, settled);
+      }
+    }
+  } while (sajuUnsaved() && (SJ.birth !== birth || SJ.stale !== stale)); // 보내는 동안 다시 넣은 값, 늦게 닿은 옛 값
   SJ.saving = null;
+}
+// 시간이 지난 저장이 뒤늦게 끝났다. 지금 값과 다르면 서버 값을 덮었을 수 있으니 지금 값을 다시 보낸다.
+// 값이 같으면 보내지 않는다(답이 늘 늦은 서버에 되풀이해 보내지 않게). 계정이 바뀌었으면 아무것도 하지 않는다
+function sajuLate(account, sent) {
+  if (account !== SJ.account || !SJ.birth) return;
+  const now = sajuCodesOf(SJ.birth);
+  if (now.dayElement === sent.dayElement && now.lackingElement === sent.lackingElement) return;
+  SJ.saved = false;
+  SJ.stale++;
+  sajuSave();
 }
 
 const sajuAgainBtn = '<button class="ghost" data-act="sajuAgain">생일 다시 넣기</button>';
@@ -277,7 +304,7 @@ async function sajuSearch(q) {
   renderPanel();
   let items = [];
   try {
-    const r = await sajuWithin(searchBooks(q));
+    const r = await sajuWithin(searchBooks(q), SAJU_SEARCH_MS);
     items = (r.items || []).map(sajuBook).filter((b) => b.title);
   } catch (e) {}
   if (SJ.find !== find) return; // 그 사이 다른 키워드를 눌렀거나 지워졌다

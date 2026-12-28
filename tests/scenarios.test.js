@@ -4047,3 +4047,18 @@ test('[내 방]은 마을·이웃집에서는 바로, 모닥불에서는 확인�
   assert.equal(a.ev('panelOpen'), null);
   fin(a);
 });
+
+test('사주 계산: 간지·오행·관계·기간', () => {
+  const a = load();
+  const j = (c) => JSON.parse(a.ev(`JSON.stringify(${c})`));
+  assert.deepEqual(j("sajuPillars('2000-01-01',6)"), { year: [5, 3], month: [2, 0], day: [4, 6], hour: [4, 6] });
+  assert.equal(j("sajuPillars('2000-01-01',null)").hour, null);
+  assert.deepEqual(j("sajuPillars('2027-02-03',null)").year, [2, 6]); // 입춘 전: 丙午
+  assert.deepEqual(j("sajuPillars('2027-02-04',null)").year, [3, 7]); // 丁未
+  assert.deepEqual(j("sajuResult('2000-01-01',6)"), { day: 'EARTH', lacking: 'METAL' });
+  assert.deepEqual(j("['FIRE','WOOD','WATER','METAL','EARTH'].map(sajuRelation)"), ['PEER', 'OUTPUT', 'WEALTH', 'OFFICER', 'RESOURCE']);
+  assert.deepEqual(j("sajuMatch({day:'WOOD',lacking:'FIRE'},{day:'FIRE',lacking:'WOOD'})"), { kind: 'I_GIVE', fill: true });
+  assert.equal(a.ev("sajuOpen('2027-02-28')"), true);
+  assert.equal(a.ev("sajuOpen('2027-03-01')"), false);
+  fin(a);
+});

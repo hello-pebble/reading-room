@@ -50,6 +50,7 @@ const NPC_SAY = [
   '다음엔 어떤 책 읽을지 고민 중이에요',
 ];
 const NPC_REPLY = ['저도요!', '오, 좋은데요', '어떤 책이에요?', '화이팅이에요', '같이 읽어요'];
+const SAJU_HOUSE = [17.5, 15.5, 3, 2.2]; // 사주방 건물 [x, z, 너비, 깊이]: 광장과 모닥불 구역 사이, 연못 위쪽. 이벤트 기간에만 있다 (결정 #151)
 const VIL = { X: 36, Y: 27, minX: 1.2, minZ: 3.4, start: [4.0, 4.0], home: [4.0, 3.8] }; // 걸어 다니는 큰 마을. 카메라가 유령을 따라간다
 
 // 모닥불 자리는 8개뿐이라 열린 방 → 곧 열릴 방 → 종료된 방 순으로 자리를 준다 (종료된 방은 게시판에는 계속 보인다)
@@ -190,7 +191,7 @@ function drawMini() {
   ].forEach((r) => quad(...r, '#cdb890')); // 길 (갈림길 포함)
   quad(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, '#e6dcc4');
   quad(ZONE.x0, ZONE.z0, ZONE.x1, ZONE.z1, '#a88f68');
-  G3.houses().forEach(([x, y, w, d, m]) => quad(x, y, x + w, y + d, m ? '#c0542f' : '#8a6a45'));
+  G3.houses().forEach(([x, y, w, d, m]) => quad(x, y, x + w, y + d, m));
   mctx.font = 'bold 20px sans-serif';
   mctx.textAlign = 'center';
   mctx.textBaseline = 'middle';
@@ -219,6 +220,7 @@ function drawMini() {
 function vTarget(f) {
   if (f === 'board') return [PLAZA.x0 + 7.3, PLAZA.z0 + 0.7];
   if (f === 'plaza') return [PLAZA.cx, PLAZA.cz + 2.3];
+  if (f === 'saju') return [SAJU_HOUSE[0] + SAJU_HOUSE[2] / 2, SAJU_HOUSE[1] + SAJU_HOUSE[3] + 0.8]; // 문 앞
   const i =
       f === 'fire:new'
         ? vilOrder().length
@@ -241,6 +243,15 @@ function openV(f) {
   }
   if (f.startsWith('neighbor:')) {
     visitNeighbor(f.slice(9));
+    return;
+  }
+  if (f === 'saju') {
+    // 마을을 켜 둔 채 마지막 날이 지나면 건물은 다시 들어올 때 사라진다
+    if (!sajuOpen()) return toast('사주방 이벤트가 끝났어요');
+    openSaju();
+    if (panelOpen !== 'saju') return; // 닫을 수 없는 계정 창이 떠 있다
+    tip.style.display = 'none';
+    walkTo(...vTarget(f));
     return;
   }
   if (f === 'home') {

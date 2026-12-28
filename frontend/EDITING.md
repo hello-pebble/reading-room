@@ -36,6 +36,7 @@
 | 친구 창(목록·받은/보낸 요청·친구 추가·삭제 확인)과 [친구] 버튼·노란 별 | `friends.js` | `friendsPanel`, `frListHtml`, `frAddHtml`, `frRecent`(최근 만난 사람), `loadFriends`, `friendAction`, `friendsButtonHtml` (결정 #107) |
 | 사주방의 간지·오행 계산(화면과 분리한 순수 함수), 이벤트 마지막 날 | `saju.js` | `sajuPillars`, `sajuResult`, `sajuRelation`, `sajuMatch`, `sajuOpen`, `SAJU_END` (결정 #151) |
 | 사주방 창(홈·생년월일 입력·2027 운세·키워드 책 찾기·결과 저장), 운세 문장 | `saju-room.js`, `saju.css` | `openSaju`, `sajuPanel`, `sajuAction`, `sajuReset`, `sajuSearch`, `sajuAdd`, `SJ`, `SAJU_YEAR` (결정 #151) |
+| 마을의 사주방 건물(자리·모양·미니맵 색·나무 비우는 자리) | `village.js`(자리·누를 때), `scene.js`(모양) | `SAJU_HOUSE`, `vTarget`, `openV`, `buildVillage`의 `sajuOn` (결정 #151) |
 | 다른 사람의 결과 한 줄, 친구 독서 궁합 화면·문장 (친구 창 안에 그린다) | `saju-room.js` (버튼·줄은 `friends.js`), `saju.css` | `sajuBadge`, `sajuCodes`, `openSajuMatch`, `sajuMatchHtml`, `SAJU_MATCH`, `frMatchButton` (결정 #151) |
 | 책 처방전 문장·카드 그림(1080×1350)·이미지 저장·공유 | `saju-card.js` | `SAJU_RX`, `SAJU_EL_NAME`, `rxLines`, `drawRxCard`, `shareRxCard` (결정 #151) |
 | 친구 창 줄·색 점·더보기 | `neighbor.css` | `.frrow`, `.frdot`, `.frmore` |

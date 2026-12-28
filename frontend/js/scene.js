@@ -1292,7 +1292,7 @@ function createScene() {
     const house = (f, x, y, w, d, h, wall, roof, nWin, seed, mine) => {
       const g = new THREE.Group();
       villageG.add(g);
-      vilHouses.push([x, y, w, d, !!mine]);
+      vilHouses.push([x, y, w, d, mine ? '#c0542f' : f === 'saju' ? roof : '#8a6a45']); // 끝은 미니맵 색
       BB(x, y, 0, w, d, h, 0, g, wm({ base: wall, planks: 8, vertical: true, seed }));
       const rf = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, h * 0.7, 4), mat(roof, 0.8));
       rf.rotation.y = Math.PI / 4;
@@ -1305,7 +1305,11 @@ function createScene() {
         BB(wx, y + d, h * 0.45, 0.34, 0.05, 0.4, 0, g, wmat);
         vilWins.push({ m: wmat, mine: !!mine, i: seed + i });
       }
-      if (mine) BB(x + w / 2 - 0.3, y + d, 0, 0.6, 0.06, 1.2, '#7d5330', g);
+      if (mine || f === 'saju') BB(x + w / 2 - 0.3, y + d, 0, 0.6, 0.06, 1.2, '#7d5330', g);
+      if (f === 'saju')
+        [x + 0.12, x + w - 0.12].forEach((lx) => {
+          g.add(mesh(sph(0.17), mat('#e2574c', 0.5), [lx, h * 0.72, y + d + 0.2], [1, 1.2, 1])); // 처마 끝 청사초롱
+        });
       if (f) {
         vhull(g, x - 0.1, y - 0.1, 0, w + 0.2, d + 0.5, h + 0.8, f);
         vcollect(f, g);
@@ -1322,6 +1326,12 @@ function createScene() {
         z + d / 2,
       );
     });
+    const sajuOn = sajuOpen();
+    if (sajuOn) {
+      const [x, z, w, d] = SAJU_HOUSE;
+      house('saju', x, z, w, d, 1.5, '#e4d3b4', '#5b4a8a', 2, 83, false); // 사주방 (결정 #151)
+      addLabel('<b>사주방</b>', x + w / 2, 2.95, z + d / 2);
+    }
     const bg = new THREE.Group();
     villageG.add(bg);
     const bx = PLAZA.x0 + 6.5,
@@ -1364,6 +1374,8 @@ function createScene() {
       [4.8, 5.8, 7.0, 8.2],
       [7.6, 8.6, 10.6, 10.4],
     ];
+    // 사주방과 문 앞. 뒤의 길부터 앞의 연못까지 비워 지붕·문이 나무와 겹치지 않는다
+    if (sajuOn) rects.push([SAJU_HOUSE[0] - 2, 13.2, SAJU_HOUSE[0] + SAJU_HOUSE[2] + 1.4, 19.4]);
     const near = (x, z) =>
       VSLOTS.some(([a, b]) => Math.hypot(a - x, b - z) < 2.2) || Math.hypot(x - VIL.start[0], z - VIL.start[1]) < 2.2;
     const tree = (x, z, s) => {

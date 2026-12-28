@@ -125,7 +125,7 @@ function sajuDateOk(s) {
 }
 
 function openSaju() {
-  if (!sajuOpen()) return;
+  if (!sajuOpen() || accountLocked()) return; // 닫을 수 없는 로그인·닉네임 창을 바꾸지 않는다
   if (panelOpen === 'mirror') cancelMirror();
   SJ.screen = 'home';
   SJ.next = null;
@@ -194,7 +194,7 @@ function sajuInputHtml() {
    <p class="muted">생년월일은 저장하지 않아요. 음력 생일은 양력으로 바꿔 넣어 주세요.</p>
    <p class="muted" id="sjErr" role="alert"></p>
    ${API.enabled ? '<p class="muted">결과는 2월 28일까지 모두에게 보여요. 생년월일은 보이지 않아요.</p>' : ''}` +
-    `<div class="foot">${sajuHomeBtn}<button class="primary grow" data-act="sajuSubmit">운세 보기</button></div>`
+    `<div class="row foot">${sajuHomeBtn}<button class="primary grow" data-act="sajuSubmit">운세 보기</button></div>`
   );
 }
 function sajuKeyBtn(k) {
@@ -264,7 +264,7 @@ function sajuYearHtml() {
    <div class="card"><b>어울리는 장르</b><p>${y.genre}</p></div>
    <div class="card"><b>키워드</b><p class="muted">누르면 책을 찾아 드려요</p><p class="sj-keys">${y.keywords.map(sajuKeyBtn).join('')}</p></div>` +
     sajuFindHtml() +
-    `<div class="foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
+    `<div class="row foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
   );
 }
 function sajuRxHtml() {
@@ -278,7 +278,7 @@ function sajuRxHtml() {
    <p class="muted">복용법</p><p>${rx.dose}</p>
    <p class="muted">추천 키워드</p><p>${rx.keywords.map((k) => '#' + k).join(' ')}</p></div>
    <button class="primary sj-share" data-act="sajuShare">이미지 저장·공유</button>` +
-    `<div class="foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
+    `<div class="row foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
   );
 }
 function sajuPanel() {

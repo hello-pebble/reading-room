@@ -4292,6 +4292,52 @@ test('사주방: 로그인이 만료되면 다시 로그인하기 전에 생년�
   fin(a);
 });
 
+// ---- 마을의 사주방 건물 (결정 #151) ----
+test('사주방 건물: 마을 버튼과 이름은 기간 안에만 있다', () => {
+  const a = load();
+  sajuNow(a, '2027-02-28T23:59:00+09:00');
+  assert.ok(!a.ev('curOrder()').includes('saju'), '내 방에는 없어요');
+  a.ev("VIEW='village';L=VIL;buildSr()");
+  assert.ok(a.ev('curOrder()').includes('saju'));
+  const b = a.doc.querySelector('#srBtns [data-f=saju]');
+  assert.equal(b.textContent, '사주방');
+  b.focus();
+  assert.match(b.getAttribute('aria-label'), /^사주방 · /);
+  sajuNow(a, '2027-03-01T00:00:00+09:00');
+  a.ev('buildSr()');
+  assert.ok(!a.ev('curOrder()').includes('saju'));
+  assert.equal(a.doc.querySelector('#srBtns [data-f=saju]'), null);
+  fin(a);
+});
+test('사주방 건물: 누르면 문 앞으로 걸어가며 창이 열리고, 켜 둔 마을에서 기간이 지나면 안내만 한다', () => {
+  const a = load();
+  sajuNow(a, SAJU_NOW);
+  a.ev("VIEW='village';L=VIL;openV('saju')");
+  assert.equal(a.ev('panelOpen'), 'saju');
+  assert.ok(a.doc.getElementById('backdrop').classList.contains('open'));
+  assert.equal(a.ev('sim.mode'), 'walk');
+  const [x, z] = a.ev('[sim.tx, sim.tz]');
+  const [hx, hz, w, d] = a.ev('SAJU_HOUSE');
+  assert.ok(x > hx && x < hx + w && z > hz + d && z < hz + d + 1.5, '건물 안이 아니라 문 앞에 서요');
+  sajuNow(a, '2027-03-01T00:00:00+09:00');
+  a.ev("closePanel();sim.mode='idle';openV('saju')");
+  assert.equal(a.ev('panelOpen'), null);
+  assert.equal(a.ev('sim.mode'), 'idle');
+  assert.match(text(a, 'toast'), /사주방 이벤트가 끝났어요/);
+  fin(a);
+});
+test('사주방 건물: 닫을 수 없는 로그인·처음 닉네임 창을 바꿔 버리지 않는다', () => {
+  const a = load();
+  sajuNow(a, SAJU_NOW);
+  a.ev("VIEW='village';L=VIL;sim.mode='idle'");
+  for (const f of ['login', 'nickname']) {
+    a.ev(`ACCT.locked=true;panelOpen='${f}';renderPanel();openV('saju');openSaju()`);
+    assert.equal(a.ev('panelOpen'), f);
+    assert.equal(a.ev('sim.mode'), 'idle');
+  }
+  fin(a);
+});
+
 // ---- 사주방 키워드 책 찾기 (결정 #151) ----
 const SAJU_HITS = [
   { title: '우정의 책', author: '김벗', pages: 200, isbn: '9788954439497', cover: 'https://img.test/a.jpg' },
@@ -4331,7 +4377,7 @@ test('사주방 책 찾기: 키워드를 누르면 결과를 보이고, 다시 �
   await settle();
   assert.match(panelText(a), /우정의 책/);
   assert.equal(a.ev('__q.length'), 1);
-  assert.equal(a.doc.querySelector('#panel').lastElementChild.className, 'foot');
+  assert.ok(a.doc.querySelector('#panel').lastElementChild.classList.contains('foot'));
   fin(a);
 });
 
@@ -4513,7 +4559,7 @@ test('사주 처방전: 홈의 버튼은 생일 입력을 거쳐 카드를 보�
   assert.equal(sajuPuts(srv).length, 1);
   assert.deepEqual(sajuPuts(srv)[0].body, { dayElement: r.day, lackingElement: r.lacking });
   assert.doesNotMatch(a.doc.getElementById('panel').innerHTML, /1999|0517|05-17/);
-  assert.equal(a.doc.querySelector('#panel').lastElementChild.className, 'foot');
+  assert.ok(a.doc.querySelector('#panel').lastElementChild.classList.contains('foot'));
   a.click('#panel [data-act=sajuAgain]');
   sajuSubmit(a, '2000-01-01');
   assert.equal(a.ev('SJ.screen'), 'rx', '생일을 다시 넣으면 처방전으로 돌아와요');

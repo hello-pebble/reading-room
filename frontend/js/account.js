@@ -560,6 +560,7 @@ async function bootAccount() {
     if (e.target.id === 'bkFile') pickBackup(e.target.files && e.target.files[0]);
   });
   API.onUnauthorized = () => {
+    sajuReset(); // 다시 로그인하지 못해도 앞사람의 생년월일이 남지 않게
     showAccountButtons(false);
     if (DEV_LOGIN) openAccount('login', '로그인이 만료됐어요. 다시 로그인해 주세요');
     else guestStart(); // 토큰이 만료돼도 같은 기기 키로 조용히 다시 들어온다

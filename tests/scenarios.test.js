@@ -4265,3 +4265,29 @@ test('사주방: 기간이 지나면 openSaju가 열지 않고, 켜 둔 화면�
   assert.equal(a.ev('panelOpen'), null);
   fin(a);
 });
+
+test('사주방: 뒤에서 창을 다시 그려도 입력하던 날짜·시간이 남고, sajuReset은 다시 그린다', async () => {
+  const { a } = await sajuServer();
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  a.doc.getElementById('sjDate').value = BIRTH;
+  a.doc.getElementById('sjHour').value = '6';
+  a.ev('renderPanel()');
+  await a.ev('loadSession()'); // 탭으로 돌아올 때
+  await settle();
+  assert.equal(a.doc.getElementById('sjDate').value, BIRTH);
+  assert.equal(a.doc.getElementById('sjHour').value, '6');
+  assert.equal(a.ev('SJ.birth'), null, '누르기 전에는 따로 담아 두지 않아요');
+  a.ev('sajuReset()');
+  assert.equal(a.doc.getElementById('sjDate'), null, '계정이 바뀌면 입력하던 칸도 치워요');
+  assert.match(panelText(a), /2027 독서 신년 운세/);
+  fin(a);
+});
+
+test('사주방: 로그인이 만료되면 다시 로그인하기 전에 생년월일을 지운다', async () => {
+  const { a } = await sajuServer();
+  a.ev("SJ.birth={ymd:'1999-05-17',hour:null};SJ.saved=true");
+  a.ev('API.onUnauthorized()');
+  assert.equal(a.ev('SJ.birth'), null);
+  assert.equal(a.ev('SJ.saved'), false);
+  fin(a);
+});

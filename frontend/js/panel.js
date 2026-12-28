@@ -82,6 +82,8 @@ function renderPanel() {
     panel.innerHTML = '';
     return;
   }
+  // 생년월일 입력 화면은 뒤에서 다시 그리지 않는다: 입력하던 값이 지워지고, 값을 따로 담아 두지 않기 때문이다 (saju-room.js)
+  if (f === 'saju' && SJ.screen === 'input' && panel.querySelector('#sjDate')) return;
   if (f === 'today') h = homeCard();
   if (f === 'sofa') h = sofaPanel();
   if (f === 'lamp') h = lampPanel();

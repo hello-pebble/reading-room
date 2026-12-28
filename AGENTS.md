@@ -1,6 +1,6 @@
 # 독서 공유방 작업 지침 (AI 에이전트용)
 
-독서 기록·공유 웹서비스. 폴더는 `frontend/`(화면: `index.html`, `js/`, `css/`, `vendor/`), `backend/`(서버), `docs/`(기획·결정·API 문서), `tests/`(검사)다. 화면에서 `index.html`은 화면 뼈대, `js/room.js`는 내 방, `village.js`는 마을, `shared-room.js`는 공유방, `neighbor.js`는 이웃집 방문·책 추천, `friends.js`는 친구 목록 기능이다. `scene.js`는 공용 3D, 공용 상태·저장·모달·시작 순서는 `base·state·stage·render·panel·app.js`다. 큰 파일은 구역별로 나뉘어 있다(`room*.js`, `shared-*.js`). 순서는 `index.html`의 스크립트 태그를 따른다. CSS는 `common.css`(공용), `room.css`(내 방), `village.css`(마을), `shared-room.css`(공유방), `neighbor.css`(이웃집)로 나뉜다. 수정 위치는 `frontend/EDITING.md`를 본다. 설명과 결정은 한국어 문서에 있다.
+독서 기록·공유 웹서비스. 폴더는 `frontend/`(화면: `index.html`, `js/`, `css/`, `vendor/`), `backend/`(서버), `docs/`(기획·결정·API 문서), `tests/`(검사)다. 화면에서 `index.html`은 화면 뼈대, `js/room.js`는 내 방, `village.js`는 마을, `shared-room.js`는 공유방, `neighbor.js`는 이웃집 방문·책 추천, `friends.js`는 친구 목록, `saju.js`·`saju-room.js`·`saju-card.js`는 사주방(계산·창·처방전 카드) 기능이다. `scene.js`는 공용 3D, 공용 상태·저장·모달·시작 순서는 `base·state·stage·render·panel·app.js`다. 큰 파일은 구역별로 나뉘어 있다(`room*.js`, `shared-*.js`). 순서는 `index.html`의 스크립트 태그를 따른다. CSS는 `common.css`(공용), `room.css`(내 방), `village.css`(마을), `shared-room.css`(공유방), `neighbor.css`(이웃집), `saju.css`(사주방)로 나뉜다. 수정 위치는 `frontend/EDITING.md`를 본다. 설명과 결정은 한국어 문서에 있다.
 
 ## 검사 — 코드를 바꾸면 반드시 돌린다
 
@@ -40,7 +40,7 @@ npm run verify     # 문법 검사 + 시나리오 테스트. 통과해야 커밋
 ## 지금 상태와 다음 작업
 
 - **배포:** 서버 jar가 화면까지 낸다(결정 #86). 운영은 오라클 VM 컨테이너 + Caddy + Supabase 서울, 주소 `https://readingroom.duckdns.org`(결정 #90, `docs/DEPLOY.md`). 자동 배포는 없고 `main` 머지 뒤 VM에서 `rr-deploy`로 다시 빌드해 교체한다. 버전 이름은 git 태그(GitHub 릴리스)에서 온다. 화면 설정은 `frontend/config.js`(프로토타입, 서버 없음)와 jar의 `static/config.js`(같은 주소 서버 연결)로 갈린다.
-- **끝난 것:** 내 방, 책 검색(카카오 우선·국립중앙도서관 쪽수), 마을(광장 대화 300자·접속 인원과 새 글 SSE), 공유방(개설·공개 범위·초대 코드 입장·대화·알림·가져오기·머문 시간·참여자 명단), 이웃집 책 추천, 친구 목록·친구 이웃집(결정 #107, 집 8채에 친구, 방문·추천은 누구나(결정 #114)), 게스트 시작·기기 이전 코드, 구글 로그인(서버만). 화면은 서버 연결 모드에서 이 기능을 쓴다(`api.js`·`account.js`·`books.js`·`sessions.js`·`calendar.js`·`plaza.js`·`rooms.js`·`rooms-chat.js`·`neighbor-server.js`·`friends.js`). 서버 푸시는 서비스 워커 `sw.js`와 `push.js`로 받는다(알림을 허용한 기기가 로그인할 때 구독을 올린다, 결정 #126). 거울 꾸미기는 서버 API만 있고 화면은 아직 `localStorage`다. 기능별 진행은 `docs/DEVELOPMENT.md`, 규칙과 이력은 `docs/DECISIONS.md`, 끝난 설계서는 `docs/archive/`에 있다.
+- **끝난 것:** 내 방, 책 검색(카카오 우선·국립중앙도서관 쪽수), 마을(광장 대화 300자·접속 인원과 새 글 SSE), 공유방(개설·공개 범위·초대 코드 입장·대화·알림·가져오기·머문 시간·참여자 명단), 이웃집 책 추천, 친구 목록·친구 이웃집(결정 #107, 집 8채에 친구, 방문·추천은 누구나(결정 #114)), 게스트 시작·기기 이전 코드, 구글 로그인(서버만), 마을 사주방(2027-02-28까지, 결정 #151, 배포 전). 화면은 서버 연결 모드에서 이 기능을 쓴다(`api.js`·`account.js`·`books.js`·`sessions.js`·`calendar.js`·`plaza.js`·`rooms.js`·`rooms-chat.js`·`neighbor-server.js`·`friends.js`). 서버 푸시는 서비스 워커 `sw.js`와 `push.js`로 받는다(알림을 허용한 기기가 로그인할 때 구독을 올린다, 결정 #126). 거울 꾸미기는 서버 API만 있고 화면은 아직 `localStorage`다. 기능별 진행은 `docs/DEVELOPMENT.md`, 규칙과 이력은 `docs/DECISIONS.md`, 끝난 설계서는 `docs/archive/`에 있다.
 - **다음 작업(순서):** ① 서버 푸시 실기기 확인: 운영 VM에 `VAPID_*` 키를 넣고(`docs/DEPLOY.md`), 알림을 허용한 실제 기기에서 개방·가져오기 마감 푸시가 오고 눌렀을 때 창이 열리는지 본다(jsdom은 서비스 워커·푸시 서비스를 못 본다, 결정 #126). 마을 정원은 두지 않는다(결정 #110). 정하지 않은 것: 가입 제한(초대 코드), 광장 신고·차단·금칙어(결정 #41 ④, 공개 가입 전).
 - 한 번에 한 기능씩 만들고, 기능마다 통합 테스트를 추가한다.
 

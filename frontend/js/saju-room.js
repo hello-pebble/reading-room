@@ -3,7 +3,7 @@
 // 서버 연결 모드에서는 일간 오행·부족한 오행 두 코드만 보낸다. 저장에 실패하면 창이나 결과를 다시 열 때 또 보낸다.
 // 다른 사람의 공개 결과 표시(sajuBadge)와 친구 독서 궁합도 여기서 만든다(친구 창에 그린다). 남의 생년월일을 넣는 곳은 없다.
 // find: 키워드 책 찾기 {q, items(찾는 중이면 null)}. 창을 다시 그려도 결과가 남고 다시 찾지 않게 여기에 둔다
-const SJ = { screen: 'home', next: null, birth: null, saved: false, saving: false, find: null };
+const SJ = { screen: 'home', next: null, birth: null, saved: false, saving: null, find: null };
 const SAJU_NOTE = '<p class="muted sj-note">재미로 보는 운세예요</p>';
 const SAJU_HOURS = ['자시', '축시', '인시', '묘시', '진시', '사시', '오시', '미시', '신시', '유시', '술시', '해시'];
 // 올해의 기운: 내 일간 오행과 2027년 천간 丁(화)의 관계별 문장 (sajuRelation). line은 다른 사람에게 보이는 한 줄
@@ -80,6 +80,12 @@ async function openSajuMatch(pid) {
   panel.scrollTop = 0;
   focusPanel();
   try {
+    // 저장하지 못한 내 결과가 있으면 먼저 보낸다. 서버의 예전 결과로 궁합을 보이지 않는다
+    if (sajuUnsaved()) {
+      await sajuSave();
+      if (panelView.match !== match) return; // 그 사이 계정이 바뀌었거나 다른 궁합을 열었다
+      if (sajuUnsaved()) throw new Error('내 운세 결과를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요');
+    }
     const [person, mine] = await Promise.all([
       API.get('/friends/lookup?publicId=' + encodeURIComponent(pid)),
       API.get('/me/saju'),
@@ -154,17 +160,23 @@ function sajuReset() {
   }
 }
 
-async function sajuSave() {
-  const birth = SJ.birth;
-  if (!API.enabled || !birth || SJ.saved || SJ.saving || !sajuOpen()) return;
-  SJ.saving = true;
-  const r = sajuResult(birth.ymd, birth.hour);
-  try {
-    await API.put('/me/saju', { dayElement: r.day, lackingElement: r.lacking });
-    if (SJ.birth === birth) SJ.saved = true;
-  } catch (e) {}
-  SJ.saving = false;
-  if (SJ.birth && SJ.birth !== birth) sajuSave(); // 보내는 동안 다시 넣은 값
+const sajuUnsaved = () => !!(API.enabled && SJ.birth && !SJ.saved && sajuOpen());
+// 저장이 끝나면 풀리는 약속을 돌려준다. 보내는 중이면 그 약속을 그대로 준다. 실패해도 거절하지 않는다(SJ.saved로 본다)
+function sajuSave() {
+  if (!SJ.saving && sajuUnsaved()) SJ.saving = sajuSend();
+  return SJ.saving || Promise.resolve();
+}
+async function sajuSend() {
+  let birth;
+  do {
+    birth = SJ.birth;
+    const r = sajuResult(birth.ymd, birth.hour);
+    try {
+      await API.put('/me/saju', { dayElement: r.day, lackingElement: r.lacking });
+      if (SJ.birth === birth) SJ.saved = true;
+    } catch (e) {}
+  } while (sajuUnsaved() && SJ.birth !== birth); // 보내는 동안 다시 넣은 값
+  SJ.saving = null;
 }
 
 const sajuAgainBtn = '<button class="ghost" data-act="sajuAgain">생일 다시 넣기</button>';
@@ -187,13 +199,14 @@ function sajuInputHtml() {
     return `<option value="${i}">${n} (${from}~${to}시)</option>`;
   }).join('');
   return (
-    `<label for="sjDate">생년월일 (양력)</label>
+    `<label for="sjDate">내 생년월일 (양력)</label>
    <input type="date" id="sjDate" min="1900-01-01" max="${sajuToday()}" autocomplete="off">
    <label for="sjHour">태어난 시간</label>
    <select id="sjHour"><option value="">모름</option>${hours}</select>
+   <p class="muted">내 생일만 넣어 주세요.${API.enabled ? ' 다시 넣으면 공개된 내 결과도 바뀌어요.' : ''}</p>
    <p class="muted">생년월일은 저장하지 않아요. 음력 생일은 양력으로 바꿔 넣어 주세요.</p>
    <p class="muted" id="sjErr" role="alert"></p>
-   ${API.enabled ? '<p class="muted">결과는 2월 28일까지 모두에게 보여요. 생년월일은 보이지 않아요.</p>' : ''}` +
+   ${API.enabled ? '<p class="muted">올해의 기운과 부족한 기운이 2월 28일까지 내 닉네임과 함께 모두에게 보여요. 생년월일은 보이지 않아요.</p>' : ''}` +
     `<div class="row foot">${sajuHomeBtn}<button class="primary grow" data-act="sajuSubmit">운세 보기</button></div>`
   );
 }

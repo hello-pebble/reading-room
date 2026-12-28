@@ -4112,7 +4112,9 @@ test('사주방: 생일 없이 운세를 누르면 입력 화면, 넣으면 결�
   assert.equal(a.doc.getElementById('sjHour').value, '', '태어난 시간은 모름이 기본');
   assert.equal(a.doc.querySelectorAll('#sjHour option').length, 13);
   assert.match(panelText(a), /생년월일은 저장하지 않아요\. 음력 생일은 양력으로 바꿔 넣어 주세요\./);
-  assert.doesNotMatch(panelText(a), /모두에게 보여요/, '체험판에는 공개가 없어요');
+  assert.equal(a.doc.querySelector('#panel label[for=sjDate]').textContent, '내 생년월일 (양력)');
+  assert.match(panelText(a), /내 생일만 넣어 주세요\./);
+  assert.doesNotMatch(panelText(a), /모두에게 보여요|공개된 내 결과/, '체험판에는 공개가 없어요');
   sajuSubmit(a, BIRTH);
   assert.equal(a.ev('SJ.screen'), 'year');
   assert.match(panelText(a), /재미로 보는 운세예요/);
@@ -4146,7 +4148,8 @@ test('사주방: 관계 다섯 가지 문장이 모두 있고 단정하는 말·
 test('사주방: localStorage·서버 요청 본문·화면 글자에 1999-05-17이 없다', async () => {
   const { a, srv } = await sajuServer();
   a.click('#panel [data-act=sajuGo][data-to=year]');
-  assert.match(panelText(a), /결과는 2월 28일까지 모두에게 보여요\. 생년월일은 보이지 않아요\./);
+  assert.match(panelText(a), /내 생일만 넣어 주세요\. 다시 넣으면 공개된 내 결과도 바뀌어요\./);
+  assert.match(panelText(a), /올해의 기운과 부족한 기운이 2월 28일까지 내 닉네임과 함께 모두에게 보여요\. 생년월일은 보이지 않아요\./);
   sajuSubmit(a, BIRTH, '6');
   await settle();
   assert.equal(a.ev('SJ.screen'), 'year');
@@ -4661,6 +4664,89 @@ const openMatch = async (a, pid) => {
 };
 const noSajuInput = (a) => assert.equal(a.doc.querySelectorAll('#panel input, #panel select').length, 0);
 const matchLines = (a) => JSON.parse(a.ev('JSON.stringify(Object.values(SAJU_MATCH))'));
+
+// 저장에 실패한 내 결과가 있는 채로 친구 창을 연다. 서버에는 예전 결과(SJ_MINE)가 남아 있다
+const sajuUnsavedMatch = async () => {
+  const { srv, a } = await sajuFr();
+  srv.users.alice.saju = SJ_MINE;
+  srv.users.bob.saju = SJ_BOB;
+  srv.sajuDown = true;
+  a.ev('openSaju()');
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, '2000-01-01', '6'); // EARTH·METAL
+  await settle();
+  a.ev("openFriends('list')");
+  await settle();
+  return { srv, a, open: () => sajuRow(a, '밥').querySelector('[data-act=frMatch]').click() };
+};
+
+test('사주방 궁합: 저장에 실패한 내 결과가 있으면 다시 저장한 뒤에 내 결과를 받는다', async () => {
+  const { srv, a, open } = await sajuUnsavedMatch();
+  srv.sajuDown = false;
+  const from = srv.calls.length;
+  open();
+  await settle();
+  await settle();
+  const seq = srv.calls.slice(from).filter((c) => c.path === '/me/saju').map((c) => c.method);
+  assert.deepEqual(seq, ['PUT', 'GET']);
+  assert.equal(a.ev('panelView.match.mine.day'), 'EARTH', '예전 결과가 아니라 새 결과');
+  fin(a);
+});
+
+test('사주방 궁합: 다시 저장도 실패하면 예전 결과로 궁합을 보이지 않고, 다시 시도하면 된다', async () => {
+  const { srv, a, open } = await sajuUnsavedMatch();
+  open();
+  await settle();
+  await settle();
+  assert.equal(a.doc.querySelector('#panel .card'), null, '궁합이 없어요');
+  assert.match(a.doc.querySelector('#panel .err').textContent, /저장하지 못했어요/);
+  srv.sajuDown = false;
+  a.click('#panel .err + [data-act=frMatch]');
+  await settle();
+  await settle();
+  assert.equal(a.doc.querySelector('#panel .err'), null);
+  assert.ok(a.doc.querySelector('#panel .card'));
+  assert.equal(a.ev('panelView.match.mine.day'), 'EARTH');
+  fin(a);
+});
+
+test('사주방 궁합: 저장을 보내는 중이면 끝나기를 기다린다', async () => {
+  const { srv, a, open } = await sajuUnsavedMatch();
+  srv.sajuDown = false;
+  const from = srv.calls.length;
+  // PUT이 서버에 닿기 전에 붙잡아 둔다
+  const send = a.w.fetch;
+  let release;
+  const gate = new Promise((r) => (release = r));
+  a.w.fetch = async (url, init) => {
+    if (init.method === 'PUT') await gate;
+    return send(url, init);
+  };
+  a.ev('sajuSave()'); // 응답이 오기 전
+  open();
+  await settle();
+  assert.equal(a.doc.querySelector('#panel .card'), null, '저장이 끝나기 전에는 궁합이 없어요');
+  release();
+  await settle();
+  await settle();
+  const seq = srv.calls.slice(from).filter((c) => c.path === '/me/saju').map((c) => c.method);
+  assert.deepEqual(seq, ['PUT', 'GET'], '겹쳐 보내지 않고 기다려요');
+  assert.equal(a.ev('panelView.match.mine.day'), 'EARTH');
+  fin(a);
+});
+
+test('사주방 궁합: 저장을 기다리는 동안 계정이 바뀌면 앞사람의 궁합을 그리지 않는다', async () => {
+  const { srv, a, open } = await sajuUnsavedMatch();
+  const from = srv.calls.length;
+  open();
+  a.ev('frReset(); sajuReset()'); // afterSignIn이 하는 일
+  await settle();
+  await settle();
+  assert.equal(a.ev('!!panelView.match'), false);
+  assert.equal(a.doc.querySelector('#panel .err'), null);
+  assert.equal(srv.calls.slice(from).filter((c) => c.method === 'GET' && c.path === '/me/saju').length, 0);
+  fin(a);
+});
 
 test('사주 궁합: 문장은 관계 5개와 채움 1줄이고 점수·나쁜 말이 없다', () => {
   const a = load();

@@ -12,13 +12,25 @@ const FAKES = {
   docker: `echo "$*" >> "$FAKE/calls"
 case "$1 $2" in
   "image inspect") [ -z "$F_NO_IMAGE" ] ;;
-  "inspect "*) echo caddy-net ;;
+  "inspect "*)
+    [[ " $F_GONE " == *" $2 "* ]] && ! grep -q "^run -d --name $2 " "$FAKE/calls" && exit 1
+    if [[ "$*" == *State.Running* ]]; then
+      if [[ " $F_STOPPED " == *" $2 "* ]]; then echo false; else echo true; fi
+    else echo caddy-net; fi ;;
   "build "*) [ -z "$F_BUILD_FAIL" ] ;;
   "exec caddy")
     case "$3 $4" in
-      "wget -qO-") [ -z "$F_UNHEALTHY" ] && echo "{\\"status\\":\\"ok\\",\\"version\\":\\"\${F_INNER_VER:-$F_VER}\\"}" ;;
-      "caddy validate") [ -z "$F_VALIDATE_FAIL" ] ;;
-      "caddy reload") [ -z "$F_RELOAD_FAIL" ] ;;
+      "wget -qO-") n=\${5#http://}; n=\${n%:8080/health}
+        [[ " $F_DEAD $F_STOPPED " != *" $n "* ]] && echo "{\\"status\\":\\"ok\\",\\"version\\":\\"\${F_INNER_VER:-$F_VER}\\"}" ;;
+      "caddy validate")
+        [ -n "$F_HUP" ] && [ ! -e "$FAKE/hupped" ] && { touch "$FAKE/hupped"; kill -HUP 0; }
+        [ -z "$F_VALIDATE_FAIL" ] ;;
+      "caddy reload")
+        n=$(grep -c "caddy reload" "$FAKE/calls")
+        [[ " $F_RELOAD_FAIL_AT " == *" $n "* ]] && exit 1
+        cp "$RR_SITE" "$FAKE/loaded"
+        [[ " $F_RELOAD_LIES_AT " == *" $n "* ]] && exit 130
+        true ;;
     esac ;;
   "images reading-room") printf 'v9\\nv8\\nv7\\nv6\\nv5\\nv4\\n' ;;
   *) true ;;
@@ -47,18 +59,22 @@ function setup({ active = 'reading-room', pool = '5', env = {} } = {}) {
     RR_REPO: repo, RR_SITE: site, RR_LOG: path.join(dir, 'deploys.log'), RR_LOCK: path.join(dir, 'lock'),
     RR_TRIES: '2', RR_SLEEP: '0', RR_URL: 'https://example.test', ...env,
   };
+  fs.copyFileSync(site, path.join(dir, 'loaded')); // Caddy가 지금 읽어 둔 설정
   const script = path.join(repo, 'backend', 'deploy', 'rr.sh');
   const read = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
   return {
     dir, envs, script,
     run: (...args) => {
-      const r = spawnSync('bash', [script, ...args], { env: envs, encoding: 'utf8' });
+      // setsid: 가짜 SSH 끊김(kill -HUP 0)이 테스트 프로세스까지 가지 않게
+      const r = spawnSync('setsid', ['-w', 'bash', script, ...args], { env: envs, encoding: 'utf8' });
       const out = r.stdout + r.stderr, log = read(envs.RR_LOG);
       assert.ok(!(out + log).includes(SECRET), '.env 값이 출력에 있다');
       return { code: r.status, out, log };
     },
     calls: () => read(path.join(dir, 'calls')).split('\n').filter(Boolean),
     site: () => read(site),
+    loaded: () => read(path.join(dir, 'loaded')),
+    write: active => fs.writeFileSync(site, read(site).replace(/reading-room[a-z-]*:8080/, active + ':8080')),
   };
 }
 
@@ -90,10 +106,10 @@ for (const [from, to] of [['blue', 'green'], ['green', 'blue']]) {
 }
 
 for (const [name, env] of [
-  ['새 컨테이너가 안 뜸', { F_UNHEALTHY: '1' }],
+  ['새 컨테이너가 안 뜸', { F_DEAD: 'reading-room-green' }],
   ['새 컨테이너 버전이 다름', { F_INNER_VER: 'v0.0.1' }],
   ['caddy validate 실패', { F_VALIDATE_FAIL: '1' }],
-  ['caddy reload 실패', { F_RELOAD_FAIL: '1' }],
+  ['caddy reload 실패', { F_RELOAD_FAIL_AT: '2' }],
   ['바깥 주소 확인 실패', { F_PUBLIC_VER: 'v0.0.1' }],
 ]) {
   test(`배포 실패: ${name} → 옛 버전 그대로`, () => {
@@ -106,7 +122,8 @@ for (const [name, env] of [
     assert.ok(!has(c, /^stop .*reading-room-blue/) && !has(c, /^rm .*reading-room-blue/));
     assert.ok(c.lastIndexOf('rm -f reading-room-green') > c.findIndex(x => x.startsWith('run -d')), '새 컨테이너를 지운다');
     assert.strictEqual(r.log, '');
-    if (env.F_PUBLIC_VER) assert.strictEqual(count(c, /caddy reload/), 2);
+    if (env.F_PUBLIC_VER) assert.strictEqual(count(c, /caddy reload/), 3);
+    assert.match(a.loaded(), /reading-room-blue:8080/);
   });
 }
 
@@ -160,4 +177,60 @@ test('되돌리기: 이미지가 없으면 아무것도 만들지 않는다', ()
   const a = setup({ env: { F_NO_IMAGE: '1' } });
   assert.strictEqual(a.run('rollback', 'v0.0.9').code, 1);
   assert.ok(!has(a.calls(), /^run /));
+});
+
+test('끊긴 배포 뒤: 파일과 Caddy가 어긋나면 먼저 맞추고 나서 남은 것을 지운다', () => {
+  const a = setup({ active: 'reading-room-green' });
+  a.write('reading-room-blue'); // 파일만 바뀌고 reload 전에 끊긴 상태
+  assert.strictEqual(a.run('deploy').code, 0);
+  const c = a.calls();
+  assert.ok(c.findIndex(x => x.includes('caddy reload')) < c.indexOf('rm -f reading-room-green'), '지우기 전에 reload');
+});
+
+test('거절: 사이트 파일의 컨테이너는 죽었는데 다른 컨테이너가 떠 있다', () => {
+  const a = setup({ active: 'reading-room-blue', env: { F_DEAD: 'reading-room-blue' } });
+  assert.strictEqual(a.run('deploy').code, 1);
+  assert.ok(!has(a.calls(), /^(rm|run|stop) /));
+});
+
+test('점검 배포: 받던 것을 멈추고 되돌리기 명령으로 새 이미지를 올린다', () => {
+  const a = setup({ active: 'reading-room-blue', env: { F_STOPPED: 'reading-room-blue', F_GONE: 'reading-room reading-room-green' } });
+  const r = a.run('rollback', 'v1.2.0');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(a.loaded(), /reading-room-green:8080/);
+});
+
+test('점검 배포: 바깥 확인이 실패해도 멈춘 컨테이너로 되돌리지 않고 새 것을 둔다', () => {
+  const a = setup({ active: 'reading-room-blue', env: { F_STOPPED: 'reading-room-blue', F_GONE: 'reading-room reading-room-green', F_PUBLIC_VER: 'v0.0.1' } });
+  assert.strictEqual(a.run('rollback', 'v1.2.0').code, 1);
+  assert.match(a.loaded(), /reading-room-green:8080/);
+  assert.strictEqual(count(a.calls(), /^rm -f reading-room-green$/), 1, '띄우기 전 정리 한 번뿐');
+});
+
+test('SSH 끊김: 전환 도중 끊기면 파일과 Caddy를 옛 것으로 되돌리고 둘 다 남긴다', () => {
+  const a = setup({ active: 'reading-room-blue', env: { F_HUP: '1' } });
+  assert.strictEqual(a.run('deploy').code, 1);
+  assert.match(a.site(), /reading-room-blue:8080/);
+  assert.match(a.loaded(), /reading-room-blue:8080/);
+  assert.ok(!has(a.calls(), /^stop /));
+});
+
+test('reload가 적용되고도 실패로 끝남: 되돌려 reload한 뒤에만 새 것을 지운다', () => {
+  const a = setup({ active: 'reading-room-blue', env: { F_RELOAD_LIES_AT: '2' } });
+  assert.strictEqual(a.run('deploy').code, 1);
+  assert.match(a.loaded(), /reading-room-blue:8080/);
+});
+
+test('되돌리는 reload도 실패: 두 컨테이너를 모두 남긴다', () => {
+  const a = setup({ active: 'reading-room-blue', env: { F_RELOAD_FAIL_AT: '2 3' } });
+  const r = a.run('deploy');
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /두 컨테이너/);
+  assert.strictEqual(count(a.calls(), /^rm -f reading-room-green$/), 1);
+});
+
+test('첫 전환이 끊겨 남은 reading-room도 다음 배포가 내린다', () => {
+  const a = setup({ active: 'reading-room-blue' });
+  assert.strictEqual(a.run('deploy').code, 0);
+  assert.ok(has(a.calls(), /^stop -t 15 reading-room$/) && has(a.calls(), /^rm reading-room$/));
 });

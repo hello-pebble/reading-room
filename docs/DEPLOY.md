@@ -137,7 +137,25 @@ rr-versions() { bash ~/reading-room/backend/deploy/rr.sh versions; }
 
 **되돌리기와 DB (중요)**
 - 새 컨테이너가 뜰 때 마이그레이션이 적용되고 옛 서버가 그 위에서 잠시 돈다. **열·테이블을 추가만 하는 릴리스만** `rr-deploy`로 올린다. 옛 이미지는 새 마이그레이션을 무시하고 뜬다(Flyway 기본).
-- 열 삭제·이름 바꾸기·`NOT NULL` 추가가 든 릴리스는 점검 배포를 한다: 릴리스 노트에 "되돌리기 불가"를 적고, 받는 컨테이너를 먼저 `sudo docker stop` 한 뒤 `rr-deploy`(이 동안 끊긴다. 실패하면 `sudo docker start`로 옛 것을 다시 켜기 전에 마이그레이션이 적용됐는지 확인한다).
+- 열 삭제·이름 바꾸기·`NOT NULL` 추가가 든 릴리스는 릴리스 노트에 "되돌리기 불가"를 적고 **점검 배포**를 한다. 이미지를 먼저 만들어 두고 멈추므로 끊기는 시간은 서버 시작 시간뿐이다.
+
+```bash
+cd ~/reading-room && git pull --ff-only && git fetch --tags && v=$(git describe --tags --always) && sudo docker build --build-arg APP_VERSION="$v" -t "reading-room:$v" .
+```
+
+```bash
+rr-versions
+```
+
+`rr-versions`의 "지금 받는 컨테이너" 이름을 확인해 멈추고 올린다.
+
+```bash
+sudo docker stop <받는 컨테이너> && rr-rollback "$v"
+```
+
+실패하면 서비스가 내려간 상태일 수 있다. 화면의 안내를 읽고, 옛 컨테이너를 `sudo docker start`로 다시 켜기 전에 새 마이그레이션이 적용됐는지 확인한다(적용됐으면 옛 서버는 맞지 않을 수 있다).
+
+**도중에 끊겼을 때:** SSH가 끊기거나 Ctrl-C를 눌러도 `rr-deploy`를 다시 실행하면 된다. 스크립트가 먼저 Caddy를 사이트 파일에 맞추고 남은 컨테이너를 정리한다. 가능하면 `tmux` 안에서 실행한다. 처음 전환 전에는 `ls -l /home/ubuntu/caddy/sites/readingroom.caddy`로 파일이 있고 `ubuntu`가 쓸 수 있는지 본다.
 
 **끊김 확인:** 배포하는 동안 다른 창에서 아래를 돌려 `200`이 아닌 줄이 없는지 본다.
 

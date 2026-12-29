@@ -49,7 +49,7 @@
 ## 파일
 
 - `backend/deploy/rr.sh`: `deploy`·`rollback`·`versions`. VM의 `~/.bashrc` 함수는 이 파일을 부르는 한 줄씩으로 바꾼다. 받기 뒤에는 새로 받은 스크립트로 이어서 실행한다.
-- 사이트 파일 경로, Caddy 컨테이너 이름(`caddy`), 바깥 주소는 스크립트 위의 변수다. 경로는 VM에서 확인해 넣는다.
+- 사이트 파일 경로, Caddy 컨테이너 이름(`caddy`), 바깥 주소는 스크립트 위의 변수다. 사이트 파일 기본값은 `/home/ubuntu/caddy/sites/readingroom.caddy`다(컨테이너의 `/etc/caddy`가 `/home/ubuntu/caddy`, 2026-12-29 VM 확인).
 - `tests/`: 가짜 `docker`로 실패 갈래(헬스 실패, validate 실패, 바깥 확인 실패, 설정값 오류)를 검사하고 `npm run verify`에 넣는다.
 - `docs/DEPLOY.md` 5) 고치기, `docs/DECISIONS.md`에 결정 추가, `docs/DEVELOPMENT.md` 갱신.
 
@@ -59,4 +59,4 @@
 
 ## 구현 때 확인할 것
 
-Caddy 이미지에 `wget`이 있는지, 사이트 폴더가 호스트 어느 경로에 연결돼 있는지, reload 때 SSE 연결이 어떻게 되는지.
+Caddy 컨테이너의 `wget`(`/usr/bin/wget`)과 설정 폴더 연결은 VM에서 확인했다. 남은 것: 사이트 파일 이름과 내용, reload 때 SSE 연결이 어떻게 되는지.

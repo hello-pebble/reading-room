@@ -4496,6 +4496,9 @@ test('사주방 담기: 기간이 지나면 키워드·담기 버튼은 아무�
 
 // ---- 사주방 책 처방전 (결정 #151) ----
 const SAJU_ELS = ['WOOD', 'FIRE', 'EARTH', 'METAL', 'WATER'];
+const rxTouch = (a, on = true) => {
+  a.w.matchMedia = (q) => ({ matches: /pointer: coarse/.test(q) && on, media: q, addEventListener() {}, removeEventListener() {} });
+};
 // 캔버스·공유·내려받기를 기록용 가짜로 바꾼다. share: 'none'(미지원) | 'ok' | 'AbortError' | 'NotAllowedError'
 const rxStub = (a, share = 'none') => {
   const got = { texts: [], shares: [], downloads: [], sizes: [], err: share };
@@ -4514,6 +4517,7 @@ const rxStub = (a, share = 'none') => {
     got.downloads.push(this.download);
   };
   if (share !== 'none') {
+    rxTouch(a); // 공유 창은 주 입력이 터치인 기기에서만 쓴다 (결정 #153)
     a.w.navigator.canShare = (d) => !!d.files;
     a.w.navigator.share = async (d) => {
       got.shares.push(d);
@@ -5330,3 +5334,86 @@ for (const path of ['/friends/lookup', '/me/saju']) {
     fin(a);
   });
 }
+
+// ---- 사주방 의견 반영 (결정 #153) ----
+test('사주 처방전 이미지: 마우스를 쓰는 기기는 공유를 지원해도 바로 내려받고 알린다', async () => {
+  const a = sajuTrial();
+  const got = rxStub(a, 'AbortError');
+  rxTouch(a, false);
+  sajuRxOpen(a);
+  assert.equal(a.doc.querySelector('#panel [data-act=sajuShare]').textContent, '이미지 저장');
+  await rxShareClick(a);
+  assert.equal(got.shares.length, 0);
+  assert.equal(got.downloads.length, 1);
+  assert.match(toastText(a), /이미지를 저장했어요/);
+  fin(a);
+});
+
+test('사주 처방전 이미지: 터치 기기의 버튼은 [이미지 저장·공유]', () => {
+  const a = sajuTrial();
+  rxTouch(a);
+  sajuRxOpen(a);
+  assert.equal(a.doc.querySelector('#panel [data-act=sajuShare]').textContent, '이미지 저장·공유');
+  fin(a);
+});
+
+const sajuFinds = (a, items) => {
+  a.w.__items = items;
+  a.ev('searchBooks = async () => ({ items: __items })');
+};
+const sajuBookOf = (title) => ({ title, author: '지은이', isbn: '', cover: '' });
+
+test('사주 처방전: 키워드를 누르면 책을 찾아 담을 수 있고, 운세에서 찾은 다른 키워드 결과는 보이지 않는다', async () => {
+  const a = sajuTrial();
+  sajuFinds(a, [sajuBookOf('숲의 하루')]);
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, BIRTH);
+  const rxKeys = JSON.parse(a.ev(`JSON.stringify(SAJU_RX[sajuResult('${BIRTH}', null).lacking].keywords)`));
+  const other = [...a.doc.querySelectorAll('#panel [data-act=sajuKey]')].find((b) => !rxKeys.includes(b.dataset.q));
+  other.click();
+  await settle();
+  assert.match(panelText(a), /숲의 하루/);
+  a.click('#panel [data-act=sajuHome]');
+  a.click('#panel [data-act=sajuGo][data-to=rx]');
+  assert.doesNotMatch(panelText(a), /숲의 하루/);
+  const keys = [...a.doc.querySelectorAll('#panel [data-act=sajuKey]')];
+  assert.deepEqual(keys.map((b) => b.dataset.q), rxKeys);
+  keys[0].click();
+  await settle();
+  a.click('#panel [data-act=sajuAdd][data-i="0"]');
+  assert.equal(a.state().later.length, 1);
+  assert.equal(a.state().later[0].title, '숲의 하루');
+  fin(a);
+});
+
+test('사주방 책 찾기: 교재·수험서는 빼고, 비슷한 글자의 일반 책은 남긴다. 다 빠지면 다시 시도', async () => {
+  const a = sajuTrial();
+  a.click('#panel [data-act=sajuGo][data-to=year]');
+  sajuSubmit(a, BIRTH);
+  const drop = [
+    '어린이를 위한 초등 매일 글쓰기의 힘: 영어한줄쓰기',
+    '2026 시대에듀 한국실용글쓰기 실제 기출로 끝내기',
+    '표현력 문제집',
+    '한식조리 실기 한 권',
+  ].map(sajuBookOf);
+  const keep = ['글쓰기의 최전선', '고등어를 금하노라', '사실기록의 즐거움', '이야기출판사의 하루', '필기구 산책'];
+  sajuFinds(a, [...drop, ...keep.map(sajuBookOf)]);
+  const key = () => a.doc.querySelector('#panel [data-act=sajuKey]');
+  key().click();
+  await settle();
+  assert.deepEqual([...a.doc.querySelectorAll('#panel .sj-book b')].map((b) => b.textContent), keep);
+  a.ev('SJ.find = null');
+  sajuFinds(a, drop);
+  key().click();
+  await settle();
+  assert.match(panelText(a), /지금은 찾지 못했어요/);
+  assert.equal(a.doc.querySelector('#panel .sj-fail [data-act=sajuKey]').textContent, '다시 시도');
+  fin(a);
+});
+
+test('사주 결과 배지: 글자만 읽어도 두 항목이 붙지 않는다', () => {
+  const a = sajuTrial();
+  a.ev(`document.body.insertAdjacentHTML('beforeend', '<div id="bt">' + sajuBadge({ saju: { dayElement: 'WOOD', lackingElement: 'FIRE' } }) + '</div>')`);
+  assert.match(a.doc.getElementById('bt').textContent, /\S\s+부족한 기운/);
+  fin(a);
+});

@@ -425,6 +425,7 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
     ['사주방 책 찾기', sj('year', "{q:'고전',items:[{title:'아주 긴 제목이 붙은 책 '.repeat(4),author:'지은이',isbn:'',cover:''},{title:'짧은 책',author:'지은이',isbn:'',cover:''}]}")],
     ['사주방 찾기 실패', sj('year', "{q:'고전',items:[]}")],
     ['사주방 처방전', sj('rx')],
+    ['사주방 처방전 책 찾기', sj('rx', "{q:SAJU_RX[sajuResult('1999-05-17',null).lacking].keywords[0],items:[{title:'아주 긴 제목이 붙은 책 '.repeat(4),author:'지은이',isbn:'',cover:''}]}")],
     ['친구 독서 궁합', "panelOpen='friends';panelView={match:{pid:'p',person:{nickname:'다섯글자들',saju:{dayElement:'WOOD',lackingElement:'FIRE'}},mine:{day:'FIRE',lacking:'WOOD'}}};renderPanel();backdrop.classList.add('open')"],
   ]) {
     await closeAll();

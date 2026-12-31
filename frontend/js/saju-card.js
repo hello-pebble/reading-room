@@ -107,6 +107,8 @@ function drawRxCard(ctx, lacking) {
   rxText(ctx, url, 1255, 30, muted);
 }
 
+// 공유 창은 주 입력이 터치인 기기(폰·태블릿)에서만 쓴다. 데스크톱은 공유를 지원해도 바로 내려받는다 (결정 #153)
+const rxTouchDevice = () => matchMedia('(pointer: coarse)').matches;
 let SAJU_SAVE_LOCK_MS = 1500; // 내려받은 뒤 버튼을 잠깐 잠가, 늦게 한 번 더 누른 것으로 또 받지 않게 한다
 let SAJU_SHARE_LOCK_MS = 10000; // 공유 창이 끝났다는 답이 없어도 이만큼 지나면 다시 누를 수 있다
 // 연타해도 한 번만 (결정 #118). rxSharing은 잠근 실행의 번호(0이면 풀림), rxRun은 마지막 실행의 번호
@@ -134,7 +136,7 @@ async function shareRxCard(lacking) {
     if (!blob) throw new Error('이미지 없음');
     const name = '책처방전.png',
       files = [new File([blob], name, { type: 'image/png' })];
-    if (navigator.canShare && navigator.canShare({ files })) {
+    if (rxTouchDevice() && navigator.canShare && navigator.canShare({ files })) {
       const late = setTimeout(unlock, SAJU_SHARE_LOCK_MS); // 잠금만 푼다: 공유 창이 아직 열려 있을 수 있다
       try {
         await navigator.share({ files });

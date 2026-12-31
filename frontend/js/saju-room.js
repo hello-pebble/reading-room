@@ -93,7 +93,7 @@ const sajuCodes = (s) =>
 function sajuBadge(person) {
   const c = sajuOpen() && sajuCodes(person && person.saju);
   return c
-    ? `<p class="muted sj-badge">올해의 기운 · ${SAJU_YEAR[sajuRelation(c.day)].line}<br>부족한 기운 · ${SAJU_EL_NAME[c.lacking]}</p>`
+    ? `<p class="muted sj-badge">올해의 기운 · ${SAJU_YEAR[sajuRelation(c.day)].line} <br>부족한 기운 · ${SAJU_EL_NAME[c.lacking]}</p>`
     : '';
 }
 
@@ -269,10 +269,10 @@ function sajuKeyBtn(k) {
   const on = !!SJ.find && SJ.find.q === k;
   return `<button data-act="sajuKey" data-q="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${k}</button>`;
 }
-// 검색 결과는 바깥에서 온 글자라 모두 esc로 그린다
-function sajuFindHtml() {
+// 검색 결과는 바깥에서 온 글자라 모두 esc로 그린다. 지금 화면의 키워드(keywords)로 찾은 것만 보인다
+function sajuFindHtml(keywords) {
   const f = SJ.find;
-  if (!f) return '';
+  if (!f || !keywords.includes(f.q)) return '';
   if (!f.items) return '<p class="muted" role="status">찾는 중…</p>';
   if (!f.items.length)
     return `<div class="card sj-fail"><p role="status">지금은 찾지 못했어요</p><button data-act="sajuKey" data-q="${f.q}">다시 시도</button></div>`;
@@ -286,6 +286,10 @@ function sajuFindHtml() {
     })
     .join('');
 }
+// 교재·수험서로 보이는 제목. 검색 응답에 분야가 없어 제목으로만 거른다 (결정 #153)
+// 고등어, 필기구, 사실기록, 이야기출판처럼 다른 낱말 속의 글자는 걸리지 않게 한다
+const SAJU_TEXTBOOK =
+  /기출문제|수험|자격증|문제집|모의고사|초등|중등|고등(?!어)|워크북|시대에듀|에듀윌|(?<![가-힣])(기출|(필기|실기)(?![가-힣]))/;
 // 서버가 받는 모양만 남긴다: 제목·저자 200자, ISBN 10·13자리, 표지는 http(s) 주소 (BookService.create)
 function sajuBook(x) {
   const isbn = String(x.isbn || '').replace(/[-\s]/g, '');
@@ -305,7 +309,7 @@ async function sajuSearch(q) {
   let items = [];
   try {
     const r = await sajuWithin(searchBooks(q), SAJU_SEARCH_MS);
-    items = (r.items || []).map(sajuBook).filter((b) => b.title);
+    items = (r.items || []).map(sajuBook).filter((b) => b.title && !SAJU_TEXTBOOK.test(b.title));
   } catch (e) {}
   if (SJ.find !== find) return; // 그 사이 다른 키워드를 눌렀거나 지워졌다
   find.items = items;
@@ -331,7 +335,7 @@ function sajuYearHtml() {
     `<div class="card"><b>올해의 기운</b><p>${y.summary}</p></div>
    <div class="card"><b>어울리는 장르</b><p>${y.genre}</p></div>
    <div class="card"><b>키워드</b><p class="muted">누르면 책을 찾아 드려요</p><p class="sj-keys">${y.keywords.map(sajuKeyBtn).join('')}</p></div>` +
-    sajuFindHtml() +
+    sajuFindHtml(y.keywords) +
     `<div class="row foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
   );
 }
@@ -344,8 +348,9 @@ function sajuRxHtml() {
    <p class="muted">부족한 기운</p><p class="sj-el" style="color:${SAJU_EL_COLOR[lacking]}">${SAJU_EL_NAME[lacking]}</p>
    <p>${rx.line}</p>
    <p class="muted">복용법</p><p>${rx.dose}</p>
-   <p class="muted">추천 키워드</p><p>${rx.keywords.map((k) => '#' + k).join(' ')}</p></div>
-   <button class="primary sj-share" data-act="sajuShare">이미지 저장·공유</button>` +
+   <p class="muted">추천 키워드</p><p class="sj-keys">${rx.keywords.map(sajuKeyBtn).join('')}</p></div>
+   <button class="primary sj-share" data-act="sajuShare">${rxTouchDevice() ? '이미지 저장·공유' : '이미지 저장'}</button>` +
+    sajuFindHtml(rx.keywords) +
     `<div class="row foot">${sajuHomeBtn}${sajuAgainBtn}</div>`
   );
 }

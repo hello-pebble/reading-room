@@ -148,6 +148,7 @@ function stateLabel(f) {
   if (f === 'door') return '문 · 마을로 나가기';
   if (f === 'board') return '마을 게시판 · 열린 방 ' + S.news.filter((n) => n.kind === 'OPEN').length + '개';
   if (f === 'home') return '내 방으로 들어가기';
+  if (f === 'saju') return '사주방 · 재미로 보는 2027 독서 운세';
   if (f === 'plaza') return '마을 광장 · 이웃과 이야기하기';
   if (f === 'fire:new') return '빈 모닥불 자리 · 모닥불 피우기';
   if (f && f.startsWith('room:')) {
@@ -169,6 +170,7 @@ const curOrder = () =>
         ? [
             'board',
             'plaza',
+            ...(sajuOpen() ? ['saju'] : []),
             ...NEIGHBORS.map((n) => 'neighbor:' + n.id),
             ...vilOrder()
               .slice(0, VSLOTS.length)
@@ -182,13 +184,15 @@ const labelOf = (f) =>
     ? '마을 게시판'
     : f === 'plaza'
       ? '광장 이야기'
-      : f === 'home'
-        ? '내 방으로'
-        : f === 'fire:new'
-          ? '모닥불 피우기'
-          : f.startsWith('room:')
-            ? shortTitle(S.news.find((n) => n.id === f.slice(5)) || {}) + ' 모닥불'
-            : LABEL[f];
+      : f === 'saju'
+        ? '사주방'
+        : f === 'home'
+          ? '내 방으로'
+          : f === 'fire:new'
+            ? '모닥불 피우기'
+            : f.startsWith('room:')
+              ? shortTitle(S.news.find((n) => n.id === f.slice(5)) || {}) + ' 모닥불'
+              : LABEL[f];
 function buildSr() {
   srWrap.innerHTML = '';
   curOrder().forEach((f) => {

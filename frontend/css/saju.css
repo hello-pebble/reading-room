@@ -1,0 +1,65 @@
+/* 사주방 창 (결정 #151) */
+.sj-note {
+  margin: 0 0 8px;
+}
+.sj-menu {
+  display: block;
+  width: 100%;
+  padding: 14px 16px;
+  margin: 8px 0;
+  background: #fff;
+  border-radius: 12px;
+}
+.sj-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sj-keys button {
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+.sj-keys button.on {
+  border-color: var(--ink);
+  font-weight: 700;
+}
+.sj-book {
+  display: flex;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.sj-book img {
+  width: 48px;
+  height: 68px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.sj-book p {
+  margin: 2px 0 6px;
+}
+#sjErr {
+  color: var(--danger);
+  min-height: 1.3em;
+}
+/* 친구 창의 다른 사람 결과: 이름 줄 아래 한 줄을 다 쓴다 (friends.js) */
+.sj-badge {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* 책 처방전 */
+.sj-rx {
+  text-align: center;
+}
+.sj-rx p {
+  margin: 4px 0;
+}
+.sj-el {
+  font-size: 1.5em;
+  font-weight: 700;
+}
+.sj-share {
+  width: 100%;
+  margin: 4px 0 8px;
+}

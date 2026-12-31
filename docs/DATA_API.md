@@ -98,6 +98,12 @@
 |---|---|---|
 | `friendship` | id, user_lo, user_hi(두 사람의 내부 id를 정렬한 쌍, **유일**), requester(마지막 요청을 보낸 쪽), status(`PENDING`/`ACCEPTED`/`ENDED`), requested_at, accepted_at, ended_at | 두 사람 사이 행은 하나. 거절·취소·삭제는 지우지 않고 `ENDED`+`ended_at`(24시간 재요청 대기 계산), 다시 요청하면 같은 행을 `PENDING`으로 되살린다. 계정 행이 지워지면 함께 삭제. 책장 백업(#106)에는 담지 않는다 |
 
+### 사주방 (결정 #151)
+
+| 테이블 | 컬럼 | 수명 |
+|---|---|---|
+| `saju_result` | user_id(**기본 키**), day_element, lacking_element(둘 다 `WOOD`·`FIRE`·`EARTH`·`METAL`·`WATER`), updated_at. `V25__saju_result.sql` | 사람마다 한 줄, 다시 보면 덮어쓴다. 생년월일·태어난 시간은 서버에 오지 않는다. 이벤트가 끝나도 행은 남고 내려 주지만 않는다. 계정 행이 지워지면 함께 삭제. 책장 백업(#106)에는 담지 않는다 |
+
 ### 알림
 
 | 테이블 | 컬럼 | 제약 |
@@ -260,16 +266,27 @@
 
 | 메서드 | 경로 | 동작 |
 |---|---|---|
-| GET | `/friends` | `{friends:[{publicId, nickname, avatar, since}], received:[{publicId, nickname, avatar, requestedAt}], sent:[같은 모양]}`. `friends`는 친구가 된 시각(`since`), 같으면 관계 행 순 — 마을 집 8채의 순서다. 요청은 오래된 순. 접속 상태는 없다(#66). 커서 없이 한 번에 준다(목록 크기의 상한은 사용자 수, 사용자가 수천 명이 되면 커서를 더한다) |
-| GET | `/friends/search?nickname=` | **구현(결정 #115)**: 지금 닉네임에 그 글자가 들어간 사람(정확히 같은 이름 먼저, 나 제외, 많아야 10명) `[{publicId, nickname, avatar, relation}]`. `%`·`_`는 글자 그대로. 빈 값·20자 넘으면 400 `BAD_NICKNAME`. 친구 관계는 공개 번호로 이어져 있어 닉네임을 바꿔도 같은 친구다 |
-| GET | `/friends/lookup?code=` · `?publicId=` | 6자리 친구 번호(`code`, 대소문자·앞뒤 공백 무관, 결정 #113) 또는 공개 번호로 찾은 사람. `GET /me`에 내 `friendCode`가 있다(가입할 때 DB가 정하고 바뀌지 않는다). 찾은 사람 `{publicId, nickname, avatar, relation}`. `relation`: `NONE`·`FRIEND`·`SENT`(내가 보냄)·`RECEIVED`(상대가 보냄). 닉네임 검색은 없다 |
-| POST | `/friends/requests` | body `{publicId}`. 새 요청 201, 이미 보낸 대기 요청이면 200(같은 모양 `{publicId, nickname, avatar, relation:"SENT"}`, 새 행 없음). 이미 친구 409 `ALREADY_FRIENDS`, 상대가 먼저 보냄 409 `REQUEST_RECEIVED`(자동 수락 없음, 동시에 서로 보내도 하나만 요청이 된다), 거절·취소·삭제 뒤 24시간은 **두 사람 누구도** 429 `FRIEND_COOLDOWN`(문구는 "지금은 친구 요청을 보낼 수 없어요. 내일 다시 시도해 주세요"로 거절·취소·삭제 중 무엇 때문인지 드러내지 않는다, 결정 #115), 보낸 대기 요청 50개면 409 `TOO_MANY_PENDING`, 요청 만들기는 사용자당 분당 5번·하루 30번(메모리, 서버를 다시 켜면 비워짐) 넘으면 429 `TOO_MANY_FRIEND_REQUESTS`. 같은 사람의 동시 요청은 권고 잠금으로 한 줄로 세운다 |
-| POST | `/friends/requests/{publicId}/accept` | 그 사람이 **나에게** 보낸 대기 요청만 수락. 200 `{publicId, nickname, avatar, since}`. 없거나 이미 처리·취소됐으면 404 `REQUEST_NOT_FOUND` |
+| GET | `/friends` | `{friends:[{publicId, nickname, avatar, since, saju}], received:[{publicId, nickname, avatar, requestedAt}], sent:[received와 같은 모양]}`. `saju`는 아래 "사주방 API"의 모양이고 없으면 null이다. `friends`는 친구가 된 시각(`since`), 같으면 관계 행 순 — 마을 집 8채의 순서다. 요청은 오래된 순. 접속 상태는 없다(#66). 커서 없이 한 번에 준다(목록 크기의 상한은 사용자 수, 사용자가 수천 명이 되면 커서를 더한다) |
+| GET | `/friends/search?nickname=` | **구현(결정 #115)**: 지금 닉네임에 그 글자가 들어간 사람(정확히 같은 이름 먼저, 나 제외, 많아야 10명) `[{publicId, nickname, avatar, relation, saju}]`. `%`·`_`는 글자 그대로. 빈 값·20자 넘으면 400 `BAD_NICKNAME`. 친구 관계는 공개 번호로 이어져 있어 닉네임을 바꿔도 같은 친구다 |
+| GET | `/friends/lookup?code=` · `?publicId=` | 6자리 친구 번호(`code`, 대소문자·앞뒤 공백 무관, 결정 #113) 또는 공개 번호로 찾은 사람. `GET /me`에 내 `friendCode`가 있다(가입할 때 DB가 정하고 바뀌지 않는다). 찾은 사람 `{publicId, nickname, avatar, relation, saju}`. `relation`: `NONE`·`FRIEND`·`SENT`(내가 보냄)·`RECEIVED`(상대가 보냄). 닉네임 검색은 없다 |
+| POST | `/friends/requests` | body `{publicId}`. 새 요청 201, 이미 보낸 대기 요청이면 200(같은 모양 `{publicId, nickname, avatar, relation:"SENT", saju}`, 새 행 없음). 이미 친구 409 `ALREADY_FRIENDS`, 상대가 먼저 보냄 409 `REQUEST_RECEIVED`(자동 수락 없음, 동시에 서로 보내도 하나만 요청이 된다), 거절·취소·삭제 뒤 24시간은 **두 사람 누구도** 429 `FRIEND_COOLDOWN`(문구는 "지금은 친구 요청을 보낼 수 없어요. 내일 다시 시도해 주세요"로 거절·취소·삭제 중 무엇 때문인지 드러내지 않는다, 결정 #115), 보낸 대기 요청 50개면 409 `TOO_MANY_PENDING`, 요청 만들기는 사용자당 분당 5번·하루 30번(메모리, 서버를 다시 켜면 비워짐) 넘으면 429 `TOO_MANY_FRIEND_REQUESTS`. 같은 사람의 동시 요청은 권고 잠금으로 한 줄로 세운다 |
+| POST | `/friends/requests/{publicId}/accept` | 그 사람이 **나에게** 보낸 대기 요청만 수락. 200 `{publicId, nickname, avatar, since, saju}`. 없거나 이미 처리·취소됐으면 404 `REQUEST_NOT_FOUND` |
 | POST | `/friends/requests/{publicId}/reject` | 받은 대기 요청 거절. 204. 상대에게 알리지 않는다. 같은 404 |
 | DELETE | `/friends/requests/{publicId}` | **내가** 보낸 대기 요청 취소. 204. 같은 404 |
 | DELETE | `/friends/{publicId}` | 친구 삭제(어느 쪽이든). 204. 친구가 아니면 404 `FRIEND_NOT_FOUND`. 상대에게 알리지 않고, 이미 받은 이웃 추천과 광장·공유방 기록은 그대로다 |
 
 수락·거절·취소·삭제는 관계 행을 `FOR UPDATE`로 잠근 뒤 다시 확인하므로 수락과 취소가 겹쳐도 하나만 성공한다.
+
+### 사주방 API (결정 #151)
+
+전부 로그인(Bearer 토큰) 필요. 결과는 이벤트 마지막 날 2027-02-28(한국 시간)까지 **모두에게 보인다**.
+
+| 메서드 | 경로 | 동작 |
+|---|---|---|
+| GET | `/me/saju` | 200 `{saju: {dayElement, lackingElement} \| null}`. 저장한 적이 없으면 null |
+| PUT | `/me/saju` | body `{dayElement, lackingElement}`(일간 오행, 부족한 오행). 값은 `WOOD`·`FIRE`·`EARTH`·`METAL`·`WATER`만. 200 `{saju}`, 있으면 덮어쓴다. 모르는 값·빠진 값 400 `BAD_SAJU`. 정해지지 않은 필드는 읽지 않는다 |
+
+`/friends`의 `friends` 줄, `/friends/lookup`, `/friends/search`, 친구 요청·수락 응답에 그 사람의 `saju`(모양은 같고 없으면 null)가 붙는다. 받은·보낸 요청 줄에는 없다. 2027-03-01 00:00(한국 시간, `2027-02-28T15:00:00Z`)부터 `PUT`은 410 `SAJU_CLOSED`, `GET /me/saju`와 사람 응답의 `saju`는 null이다.
 
 ## 배치 작업 (`@Scheduled`)
 

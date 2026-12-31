@@ -264,6 +264,15 @@ function fakeServer() {
         return res(200, { code, expiresAt: new Date(expires).toISOString() });
       }
       if (method === 'GET' && path === '/me') return res(200, { ...user });
+      // 사주방 결과 (결정 #151): 일간 오행·부족한 오행 코드 두 개만. srv.sajuDown이면 저장이 서버 오류
+      if (path === '/me/saju') {
+        if (method === 'GET') return res(200, { saju: user.saju || null });
+        if (srv.sajuDown) return res(500, { error: 'INTERNAL', message: '잠시 뒤 다시 시도해 주세요' });
+        const codes = ['WOOD', 'FIRE', 'EARTH', 'METAL', 'WATER'];
+        if (!codes.includes(body.dayElement) || !codes.includes(body.lackingElement)) return res(400, { error: 'BAD_SAJU', message: '운세 결과 값이 올바르지 않아요' });
+        user.saju = { dayElement: body.dayElement, lackingElement: body.lackingElement };
+        return res(200, { saju: user.saju });
+      }
       if (method === 'PUT' && path === '/me/nickname') {
         if (!NICK_RULE.test(body.nickname == null ? '' : body.nickname))
           return res(400, { error: 'BAD_NICKNAME', message: '닉네임은 한글·영문·숫자로 1~5자예요. 이모티콘·특수문자·공백은 쓸 수 없어요' });
@@ -376,13 +385,13 @@ function fakeServer() {
       // 친구 (결정 #107): 사람과 요청은 상대 공개 번호로 가리킨다
       if (path.startsWith('/friends')) {
         const byPid = (pid) => Object.values(users).find((u) => u.publicId === String(pid || '').toLowerCase());
-        const person = (u) => ({ publicId: u.publicId, nickname: u.nickname, avatar: {} });
+        const person = (u) => ({ publicId: u.publicId, nickname: u.nickname, avatar: {}, saju: u.saju || null });
         const rel = (p) => (!p || p.status === 'ENDED' ? 'NONE' : p.status === 'ACCEPTED' ? 'FRIEND' : p.requester === user.id ? 'SENT' : 'RECEIVED');
         const otherOf = (p) => Object.values(users).find((u) => u.id === (p.lo === user.id ? p.hi : p.lo));
         const mine = srv.pairs.filter((p) => p.lo === user.id || p.hi === user.id);
         if (method === 'GET' && path === '/friends') {
           if (srv.friendsDown) return res(500, { error: 'INTERNAL', message: '잠시 뒤 다시 시도해 주세요' });
-          const pend = (sent) => mine.filter((p) => p.status === 'PENDING' && (p.requester === user.id) === sent).map((p) => ({ ...person(otherOf(p)), requestedAt: iso(p.at) }));
+          const pend = (sent) => mine.filter((p) => p.status === 'PENDING' && (p.requester === user.id) === sent).map((p) => ({ ...person(otherOf(p)), saju: undefined, requestedAt: iso(p.at) }));
           return res(200, { friends: mine.filter((p) => p.status === 'ACCEPTED').sort((x, y) => x.acceptedAt - y.acceptedAt).map((p) => ({ ...person(otherOf(p)), since: iso(p.acceptedAt) })),
             received: pend(false), sent: pend(true) });
         }

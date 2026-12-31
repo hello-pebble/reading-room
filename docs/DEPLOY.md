@@ -83,7 +83,7 @@ NL_CERT_KEY=<국립중앙도서관 키>
 ```
 `FORWARD_HEADERS=native`가 없으면 모든 접속자가 Caddy 주소 하나로 보여 IP 제한(책 검색 등)이 전체에 한꺼번에 걸린다.
 
-**3) 처음 빌드와 실행** (`<caddy 네트워크>`는 `docker ps --format '{{.Names}}\t{{.Networks}}'`로 확인). 다음부터는 5)의 `rr-deploy`를 쓴다.
+**3) 처음 빌드와 실행** (`<caddy 네트워크>`는 `docker ps --format '{{.Names}}\t{{.Networks}}'`로 확인). 다음부터는 5)의 `rr-deploy`를 쓴다(컨테이너 이름은 그때부터 `reading-room-blue`/`-green`이고 Caddy 대상도 따라 바뀐다).
 ```bash
 v=$(git describe --tags --always)
 sudo docker build --build-arg APP_VERSION="$v" -t "reading-room:$v" .
@@ -106,7 +106,7 @@ curl https://readingroom.duckdns.org/health     # {"status":"ok","version":"v0.3
 ```
 인증서는 Caddy가 80/443으로 자동 발급한다(오라클 Security List·iptables에서 80/443이 열려 있어야 한다).
 
-**5) 새 버전 반영 — 버전 태그 이미지(결정 #108)**
+**5) 새 버전 반영 — 무중단(블루/그린, 결정 #152), 버전 태그 이미지(결정 #108)**
 
 버전 이름은 `git describe --tags`다. 릴리스 태그 커밋이면 `v0.3.0`, 태그 뒤에 커밋이 더 있으면 `v0.3.0-2-gabc1234`. 이미지는 `reading-room:<버전>`으로 VM에 쌓이고, 같은 값이 빌드 인자 `APP_VERSION`으로 들어가 `GET /health`의 `version`에 보인다.
 
@@ -114,48 +114,54 @@ curl https://readingroom.duckdns.org/health     # {"status":"ok","version":"v0.3
 
 | 명령 | 하는 일 |
 |---|---|
-| `rr-deploy` | `main`을 받아(`git pull --ff-only`, 태그 포함) 버전 이름으로 빌드하고 컨테이너를 바꾼다. `/health`가 뜰 때까지 2분 기다리고, 최근 5개 이미지만 남긴다. 받기·빌드가 실패하면 서버는 그대로다 |
-| `rr-versions` | 남아 있는 이미지(되돌릴 수 있는 버전), 지금 떠 있는 버전, 최근 배포 기록(`~/deploys.log`) |
-| `rr-rollback <버전>` | 남아 있는 이미지로 빌드 없이 바꾼다(수 초) |
+| `rr-deploy` | `main`을 받아 빌드 → 반대 색 컨테이너(`reading-room-blue`/`-green`)를 띄워 `/health` 확인(최대 2분) → Caddy 대상 교체·reload → 바깥 주소 확인 → 옛 컨테이너 중지. 어느 단계든 실패하면 옛 버전이 계속 받는다. 최근 5개 이미지만 남긴다 |
+| `rr-rollback <버전>` | 남아 있는 이미지로 빌드 없이 같은 순서(이것도 무중단) |
+| `rr-versions` | 남아 있는 이미지, 지금 받는 컨테이너, 최근 배포 기록(`~/deploys.log`) |
 
-VM의 `~/.bashrc`에 함수로 둔다(바꾼 뒤 `source ~/.bashrc`). 컨테이너의 Docker 네트워크는 지금 떠 있는 `reading-room`에서 읽으므로, **처음 한 번은 3)·4)처럼 손으로 띄운 컨테이너가 있어야 한다**.
+스크립트는 저장소의 `backend/deploy/rr.sh`다. VM의 `~/.bashrc`에는 아래 세 줄만 둔다.
+
 ```bash
-# 독서 공유방 배포: 이미지는 릴리스 태그(git describe)로 이름 붙이고 최근 5개를 남긴다
-_rr_run() {  # $1 = 띄울 버전
-  local net
-  net=$(sudo docker inspect reading-room -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' 2>/dev/null)
-  [ -n "$net" ] || { echo "실행 중인 reading-room 컨테이너를 못 찾았어요"; return 1; }
-  sudo docker rm -f reading-room
-  sudo docker run -d --name reading-room --restart unless-stopped --network "$net" --env-file ~/reading-room/.env "reading-room:$1"
-  echo "$(TZ=Asia/Seoul date '+%F %T') $1" >> ~/deploys.log
-  echo "서버 시작 기다리는 중..."
-  for i in $(seq 40); do
-    curl -fs https://readingroom.duckdns.org/health >/dev/null && { echo "반영 완료: $1"; return 0; }
-    sleep 3
-  done
-  echo "2분 안에 안 떠요: sudo docker logs reading-room 확인"; return 1
-}
-rr-deploy() {
-  cd ~/reading-room && git pull --ff-only && git fetch --tags -q || { echo "받기 실패: 서버는 그대로예요"; return 1; }
-  local v; v=$(git describe --tags --always)
-  sudo docker build --build-arg APP_VERSION="$v" -t "reading-room:$v" . || { echo "빌드 실패: 서버는 그대로예요"; return 1; }
-  _rr_run "$v" || return 1
-  sudo docker images reading-room --format '{{.Tag}}' | grep -v '^latest$' | tail -n +6 | xargs -r -I{} sudo docker rmi "reading-room:{}" >/dev/null
-  sudo docker image prune -f >/dev/null
-}
-rr-rollback() {
-  [ -n "$1" ] || { echo "사용법: rr-rollback <버전>"; rr-versions; return 1; }
-  _rr_run "$1"
-}
-rr-versions() {
-  echo "== 남아 있는 이미지 (되돌릴 수 있는 버전) =="; sudo docker images reading-room --format '{{.Tag}}\t{{.CreatedSince}}'
-  echo "== 지금 떠 있는 버전 =="; sudo docker inspect reading-room -f '{{.Config.Image}}'
-  echo "== 최근 배포 기록 =="; tail -5 ~/deploys.log 2>/dev/null
-}
+rr-deploy()   { bash ~/reading-room/backend/deploy/rr.sh deploy; }
+rr-rollback() { bash ~/reading-room/backend/deploy/rr.sh rollback "$@"; }
+rr-versions() { bash ~/reading-room/backend/deploy/rr.sh versions; }
 ```
-- 교체하는 수십 초 동안 접속이 끊긴다. 데이터는 Supabase에 있어 그대로다. 컨테이너를 다시 만들므로 바뀐 `.env`도 읽는다.
-- `docker images`는 새 이미지부터 보이므로 `tail -n +6`이 가장 최근 5개를 남긴다. 떠 있는 이미지는 지워지지 않는다.
-- **되돌리기와 DB:** 마이그레이션은 앞으로만 간다. 옛 이미지는 새 마이그레이션을 무시하고 뜨지만(Flyway 기본), 새 버전이 열·테이블을 **추가만** 했을 때 안전하다. 열 삭제·이름 바꾸기·`NOT NULL` 추가가 든 릴리스는 릴리스 노트에 "되돌리기 불가"를 적는다.
+
+**처음 한 번(옛 방식에서 넘어오기):** `main` 머지 뒤 VM에서 `cd ~/reading-room && git pull` → `~/.bashrc`의 옛 `_rr_run`·`rr-*` 함수를 지우고 위 세 줄 추가 → `source ~/.bashrc` → `rr-deploy`. 지금 떠 있는 `reading-room`에서 `blue`로 끊김 없이 넘어간다.
+
+**조건과 설정**
+- `.env`의 `DB_POOL_SIZE`는 1~7이어야 한다. 교체하는 동안 두 컨테이너가 함께 떠서 DB 연결이 두 배가 된다(Supabase 풀 15). 아니면 시작하지 않는다.
+- Caddy 사이트 파일(`/home/ubuntu/caddy/sites/readingroom.caddy`)에 `reverse_proxy reading-room…:8080` 줄이 하나 있어야 한다. 스크립트가 이 줄의 대상만 바꾼다. 경로·Caddy 컨테이너 이름·바깥 주소는 `rr.sh` 위의 변수다.
+- 배포마다 Caddy를 reload한다. 같은 Caddy를 쓰는 다른 서비스의 웹소켓이 잠깐 끊길 수 있다.
+- 전환 뒤 옛 컨테이너가 내려갈 때까지(최대 15초) 옛 연결의 화면은 광장·공유방 새 글 알림이 늦을 수 있다. 다시 이어지면 가져온다.
+- 컨테이너를 새로 만들므로 바뀐 `.env`도 읽는다. 로그는 `sudo docker logs reading-room-blue`(또는 `-green`).
+
+**되돌리기와 DB (중요)**
+- 새 컨테이너가 뜰 때 마이그레이션이 적용되고 옛 서버가 그 위에서 잠시 돈다. **열·테이블을 추가만 하는 릴리스만** `rr-deploy`로 올린다. 옛 이미지는 새 마이그레이션을 무시하고 뜬다(Flyway 기본).
+- 열 삭제·이름 바꾸기·`NOT NULL` 추가가 든 릴리스는 릴리스 노트에 "되돌리기 불가"를 적고 **점검 배포**를 한다. 이미지를 먼저 만들어 두고 멈추므로 끊기는 시간은 서버 시작 시간뿐이다.
+
+```bash
+cd ~/reading-room && git pull --ff-only && git fetch --tags && v=$(git describe --tags --always) && sudo docker build --build-arg APP_VERSION="$v" -t "reading-room:$v" .
+```
+
+```bash
+rr-versions
+```
+
+`rr-versions`의 "지금 받는 컨테이너" 이름을 확인해 멈추고 올린다.
+
+```bash
+sudo docker stop <받는 컨테이너> && rr-rollback "$v"
+```
+
+실패하면 서비스가 내려간 상태일 수 있다. 화면의 안내를 읽고, 옛 컨테이너를 `sudo docker start`로 다시 켜기 전에 새 마이그레이션이 적용됐는지 확인한다(적용됐으면 옛 서버는 맞지 않을 수 있다).
+
+**도중에 끊겼을 때:** SSH가 끊기거나 Ctrl-C를 눌러도 `rr-deploy`를 다시 실행하면 된다. 스크립트가 먼저 Caddy를 사이트 파일에 맞추고 남은 컨테이너를 정리한다. 가능하면 `tmux` 안에서 실행한다. 처음 전환 전에는 `ls -l /home/ubuntu/caddy/sites/readingroom.caddy`로 파일이 있고 `ubuntu`가 쓸 수 있는지 본다.
+
+**끊김 확인:** 배포하는 동안 다른 창에서 아래를 돌려 `200`이 아닌 줄이 없는지 본다.
+
+```bash
+while true; do curl -s -o /dev/null -w '%{http_code}\n' https://readingroom.duckdns.org/health; sleep 1; done
+```
 
 **확인한 것(2026-11-27):** `/health`, `/`(화면·3D), 토큰 없는 `/me` 401, `/dev/login`·`/dev/users` 404, 보안 헤더와 HTTPS의 HSTS, 게스트 시작·닉네임·책 검색(카카오)·등록·광장 글(한국 시간)·모닥불 개설·초대 미리보기·입장(같은 사람 다시 입장은 200)·보관 동의·대화·나가기·닫기. 확인 못 한 것: 스탠드 타이머, 달력, 기기 이전 코드, 이웃집, 폰 화면. 고른 책의 전체 쪽수가 비어 있던 경우가 있어 `NL_CERT_KEY`를 확인한다.
 

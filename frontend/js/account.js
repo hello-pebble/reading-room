@@ -180,6 +180,7 @@ const afterSignIn = () => {
   HOUSE.at = 0; // 계정이 바뀌면 마을의 집을 다시 정한다 (neighbor-server.js)
   HOUSE.next = null;
   frReset(); // 다른 계정의 친구 명단이 남지 않게 (friends.js)
+  sajuReset(); // 앞사람의 생년월일이 남지 않게 (saju-room.js)
   S.recommendations = {}; // 서버 연결 모드의 추천 표시는 모두 서버에서 다시 받는 값이다 (내 집 me·방문한 집 공개 번호 키)
   refreshNeighborHouses();
   loadIncomingRecommendation();
@@ -471,6 +472,7 @@ async function doFindAccount(go) {
   }
 }
 async function doLogout() {
+  sajuReset();
   await dropPush(); // 토큰을 지우기 전에: 이 기기의 푸시 구독을 지운다 (push.js)
   try {
     await API.post('/auth/logout');
@@ -558,6 +560,7 @@ async function bootAccount() {
     if (e.target.id === 'bkFile') pickBackup(e.target.files && e.target.files[0]);
   });
   API.onUnauthorized = () => {
+    sajuReset(); // 다시 로그인하지 못해도 앞사람의 생년월일이 남지 않게
     showAccountButtons(false);
     if (DEV_LOGIN) openAccount('login', '로그인이 만료됐어요. 다시 로그인해 주세요');
     else guestStart(); // 토큰이 만료돼도 같은 기기 키로 조용히 다시 들어온다

@@ -15,6 +15,21 @@ async function open(page) {
 }
 const noHScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 
+// 3D 장면에서 f가 눌리는 자리를 찾아 실제 마우스로 누른다. 채팅창처럼 위에 덮인 것이 있는 자리는 뺀다
+async function hitStage(page, f) {
+  const pt = await page.evaluate(f => {
+    const stage = document.getElementById('stage'), r = stage.getBoundingClientRect();
+    for (let y = .12; y < .95; y += .025) for (let x = .03; x < .97; x += .025) {
+      const p = {clientX:r.x+r.width*x,clientY:r.y+r.height*y};
+      if (document.elementFromPoint(p.clientX, p.clientY) !== stage) continue;
+      if([[0,0],[-3,0],[3,0],[0,-3],[0,3]].every(([dx,dy])=>G3.pick({clientX:p.clientX+dx,clientY:p.clientY+dy})?.f===f)) return {x:p.clientX,y:p.clientY};
+    }
+    return null;
+  }, f);
+  expect(pt, f+'의 실제 클릭 영역').not.toBeNull();
+  await page.mouse.click(pt.x,pt.y);
+}
+
 // 버튼 글자 대비(WCAG): 글자색과 버튼 바탕색의 명도 대비. 바탕이 반투명이면 실패로 본다(뒤 배경에 따라 달라지므로)
 const contrastOf = (page, sel) => page.evaluate(sel => {
   const cs = getComputedStyle(document.querySelector(sel));
@@ -126,18 +141,7 @@ test('이웃집: 집과 책장 실제 클릭, 책 꽂기, 재방문·확인·다
   const errors = await open(page);
   await page.evaluate('enterVillage()');
   await page.waitForFunction("VIEW==='village'");
-  const hit = async f => {
-    const pt = await page.evaluate(f => {
-      const r = document.getElementById('stage').getBoundingClientRect();
-      for (let y = .12; y < .95; y += .025) for (let x = .03; x < .97; x += .025) {
-        const p = {clientX:r.x+r.width*x,clientY:r.y+r.height*y};
-        if([[0,0],[-3,0],[3,0],[0,-3],[0,3]].every(([dx,dy])=>G3.pick({clientX:p.clientX+dx,clientY:p.clientY+dy})?.f===f)) return {x:p.clientX,y:p.clientY};
-      }
-      return null;
-    }, f);
-    expect(pt, f+'의 실제 클릭 영역').not.toBeNull();
-    await page.mouse.click(pt.x,pt.y);
-  };
+  const hit = f => hitStage(page, f);
   await hit('neighbor:neighbor-0');
   await page.waitForFunction("VIEW==='neighbor'");
   await expect(page.locator('#stageWrap')).toHaveCSS('border-top-width','0px');
@@ -309,6 +313,41 @@ test('폰 폭 경계: 761px와 760px에서 방 구도가 바뀌어도 오류가 
   expect(errors).toEqual([]);
 });
 
+test('사주방: 마을 건물을 눌러 생일을 넣고 운세와 처방전을 본다 (결정 #151)', async ({ page }, info) => {
+  const errors = await open(page);
+  await page.evaluate('sajuOpen = () => true');   // 이벤트가 끝난 뒤에 돌려도 같은 결과가 나오게
+  await page.evaluate('enterVillage()');
+  await page.waitForFunction("VIEW==='village'");
+  await page.evaluate("Object.assign(sim,{x:19,z:12.1,mode:'idle',after:null}); G3.follow()");
+  await page.waitForFunction("[...document.querySelectorAll('.vlab')].some(e => e.textContent === '사주방')");
+  await expect.poll(() => page.evaluate(() => { // 카메라가 다 따라올 때까지
+    const x = () => document.getElementById('nameTag').getBoundingClientRect().x, a = x();
+    return new Promise(r => setTimeout(() => r(Math.abs(x() - a) < 0.5), 400));
+  }), { timeout: 15000 }).toBe(true);
+  await info.attach('사주방 건물', { body: await page.screenshot(), contentType: 'image/png' });
+  await hitStage(page, 'saju');
+  const panel = page.locator('#panel');
+  await expect(panel.locator('.panel-head h2')).toHaveText('사주방');
+  await panel.locator('[data-act=sajuGo][data-to=year]').click();
+  await page.locator('#sjDate').fill('1999-05-17');
+  await panel.locator('[data-act=sajuSubmit]').click();
+  await expect(panel).toContainText('올해의 기운');
+  await expect(panel).toContainText('재미로 보는 운세예요');
+  await info.attach('운세', { body: await page.screenshot(), contentType: 'image/png' });
+  await panel.locator('[data-act=sajuHome]').click();
+  await panel.locator('[data-act=sajuGo][data-to=rx]').click();
+  await expect(panel).toContainText('부족한 기운');
+  await info.attach('처방전', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.evaluate("Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })"); // 공유 창 대신 내려받기
+  const [file] = await Promise.all([page.waitForEvent('download'), panel.locator('[data-act=sajuShare]').click()]);
+  await info.attach('처방전 카드', { path: await file.path(), contentType: 'image/png' });
+  expect(await noHScroll(page)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate('sim.mode'), { message: '문 앞까지 걸어가 멈춘다', timeout: 20000 }).toBe('idle');
+  expect(await page.evaluate("Math.hypot(sim.x - vTarget('saju')[0], sim.z - vTarget('saju')[1])")).toBeLessThan(0.1);
+  expect(errors).toEqual([]);
+});
+
 // 창 모양: 모든 창을 열어 보고, 버튼 줄이 창 맨 아래에 하나만 있고 카드와 겹치지 않으며, 컨트롤이 창 밖으로 나가거나 서로 겹치지 않는지 본다.
 // (맨 아래 고정 버튼 줄 밑으로 긴 내용이 스크롤되는 것은 의도된 구조라 겹침에서 뺀다.) 데스크톱·폰 두 화면에서 돈다.
 test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력칸이 겹치거나 넘치지 않는다', async ({ page }, info) => {
@@ -375,6 +414,25 @@ test('창 모양: 내 방·마을의 모든 창에서 버튼 줄·카드·입력
     await page.evaluate(n => openV(n), f);
     await page.waitForTimeout(500);
     (await audit()).forEach(i => found.push(f + ': ' + i));
+  }
+  // 사주방 화면들 (결정 #151). 궁합은 서버 연결 모드 화면이지만 창 모양만 본다
+  await page.evaluate('sajuOpen = () => true');
+  const sj = (screen, find = 'null') => `openSaju();SJ.birth={ymd:'1999-05-17',hour:null};SJ.find=${find};SJ.screen='${screen}';renderPanel()`;
+  for (const [n, js] of [
+    ['사주방 홈', sj('home')],
+    ['사주방 입력', sj('input')],
+    ['사주방 운세', sj('year')],
+    ['사주방 책 찾기', sj('year', "{q:'고전',items:[{title:'아주 긴 제목이 붙은 책 '.repeat(4),author:'지은이',isbn:'',cover:''},{title:'짧은 책',author:'지은이',isbn:'',cover:''}]}")],
+    ['사주방 찾기 실패', sj('year', "{q:'고전',items:[]}")],
+    ['사주방 처방전', sj('rx')],
+    ['친구 독서 궁합', "panelOpen='friends';panelView={match:{pid:'p',person:{nickname:'다섯글자들',saju:{dayElement:'WOOD',lackingElement:'FIRE'}},mine:{day:'FIRE',lacking:'WOOD'}}};renderPanel();backdrop.classList.add('open')"],
+  ]) {
+    await closeAll();
+    await page.evaluate(js);
+    await page.evaluate('panel.scrollTop = panel.scrollHeight');   // 긴 창은 끝까지 내렸을 때 마지막 카드가 버튼 줄에 가리지 않아야 한다
+    await page.waitForTimeout(300);
+    (await audit()).forEach(i => found.push(n + ': ' + i));
+    await info.attach(n, { body: await page.screenshot(), contentType: 'image/png' });
   }
   // 게시판의 초대 코드 입력칸과 입장 전 확인 카드 (결정 #95)
   await closeAll();

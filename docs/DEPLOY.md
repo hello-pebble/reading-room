@@ -163,6 +163,8 @@ sudo docker stop <받는 컨테이너> && rr-rollback "$v"
 while true; do curl -s -o /dev/null -w '%{http_code}\n' https://readingroom.duckdns.org/health; sleep 1; done
 ```
 
+**확인한 것(2026-12-31):** 첫 블루/그린 전환(`reading-room` → `reading-room-blue`). 배포하는 동안 1초 간격 `/health`가 모두 200이었고, 다른 서비스 컨테이너는 계속 실행됐다. `rr-rollback`은 운영에서 아직 안 써 봤다.
+
 **확인한 것(2026-11-27):** `/health`, `/`(화면·3D), 토큰 없는 `/me` 401, `/dev/login`·`/dev/users` 404, 보안 헤더와 HTTPS의 HSTS, 게스트 시작·닉네임·책 검색(카카오)·등록·광장 글(한국 시간)·모닥불 개설·초대 미리보기·입장(같은 사람 다시 입장은 200)·보관 동의·대화·나가기·닫기. 확인 못 한 것: 스탠드 타이머, 달력, 기기 이전 코드, 이웃집, 폰 화면. 고른 책의 전체 쪽수가 비어 있던 경우가 있어 `NL_CERT_KEY`를 확인한다.
 
 ## 구글 클라우드 배포(Cloud Run) + Supabase DB
